@@ -211,6 +211,24 @@ async def main():
     # few lines written before this point (job 24196).
     fg_metrics.attach_log_file(log_path)
 
+    # Opt-in event log (config "event_log": true). AsyncFlow's telemetry is the only place that
+    # knows when a task became ready, was submitted and started on the backend; the bridge
+    # writes those as AEH events to events/asyncflow.jsonl. Off by default so the parity
+    # baseline and existing runs are untouched until observation overhead is validated.
+    events_sink = None
+    if config.setdefault("event_log", False):
+        # Imported here so a run with the log off never needs aeh installed.
+        from aeh.observe.asyncflow_bridge import AsyncFlowBridge, attach
+        from aeh.observe.sink import JsonlSink
+
+        events_dir = out_dir / "events"
+        events_dir.mkdir(parents=True, exist_ok=True)
+        for stale in events_dir.glob("*.jsonl"):
+            stale.unlink()
+        events_sink = JsonlSink(events_dir / "asyncflow.jsonl")
+        bridge = AsyncFlowBridge(job_id, events_sink.write)
+        await attach(flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0))
+
     handle = PipelineHandle(
         flow, config, out_dir,
         metrics_dir=metrics_dir,
@@ -252,6 +270,8 @@ async def main():
         raise
     finally:
         await flow.shutdown()
+        if events_sink is not None:
+            events_sink.close()
 
 
 if __name__ == "__main__":

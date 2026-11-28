@@ -19,6 +19,8 @@ dependencies = [
     "rhapsody-py[dragon]==0.4.0",
     "dragonhpc==0.14.0",
     "python-dotenv>=1.0",
+    # Event schema, AsyncFlow telemetry bridge and JSONL sink (main.py, opt-in via event_log).
+    "aeh @ git+https://github.com/stride-research/adaptive-execution-harness.git@a28fbdff1cb872bfe6df25938747f71813d24626",
     # metrics/schema.py
     "pydantic>=2.0",
 ]
