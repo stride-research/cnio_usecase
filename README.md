@@ -41,3 +41,10 @@ These hold for `e2e/*/config/config.json` and are relied on by the code, not jus
   copied to `config.used.json` in the results directory.
 - **One config per comparison.** Track A and Track B read the same file so parity has a fixed point.
 
+## Observation comes from AEH
+
+Observation and instrumentation come from `aeh.observe` (events, manifest, notifications). Anything
+that still imports `flowgentic.metrics` (`main.py`'s `compute_stats` and log helpers, the
+`PipelineHandle` task wrapper, the two guard tests) is outdated and is on its way out. Do not build
+on it, and do not treat `compute_stats.json` as the source of truth for resource use.
+
