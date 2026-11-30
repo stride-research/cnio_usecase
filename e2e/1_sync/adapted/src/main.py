@@ -48,6 +48,17 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackendV1
 
+from aeh.observe.asyncflow_bridge import AsyncFlowBridge, attach
+from aeh.observe.manifest import (
+    Backend,
+    CacheState,
+    Checkout,
+    build_manifest,
+    read_env_snapshot,
+    write_manifest,
+)
+from aeh.observe.sink import JsonlSink
+
 import flowgentic.discord as fg_discord
 import flowgentic.metrics as fg_metrics
 from flowgentic.handle import PipelineHandle
@@ -169,6 +180,52 @@ def _funnel(out_dir: Path, stats: list[dict]) -> dict:
     }
 
 
+# Slurm variables that describe the allocation, recorded in the manifest when set.
+_SLURM_REQUEST = {
+    "account": "SLURM_JOB_ACCOUNT",
+    "partition": "SLURM_JOB_PARTITION",
+    "qos": "SLURM_JOB_QOS",
+    "nodes": "SLURM_JOB_NUM_NODES",
+    "cpus_per_task": "SLURM_CPUS_PER_TASK",
+    "mem_per_node_mb": "SLURM_MEM_PER_NODE",
+    "gpus_on_node": "SLURM_GPUS_ON_NODE",
+}
+
+
+def write_run_manifest(out_dir: Path, config: dict) -> None:
+    """Write ``manifest.json`` describing this run next to its results.
+
+    Reads the ``env_snapshot.txt`` that run_sbatch.sh wrote into ``out_dir`` before starting.
+
+    Args:
+        out_dir: The run's results directory.
+        config: The loaded config, searched for ``*_seed`` keys.
+
+    Raises:
+        SystemExit: If env_snapshot.txt is missing or has no ``aeh`` checkout line, which means
+            the run was not started through run_sbatch.sh.
+    """
+    snapshot_path = out_dir / "env_snapshot.txt"
+    try:
+        snapshot = read_env_snapshot(snapshot_path)
+    except FileNotFoundError:
+        raise SystemExit(f"{snapshot_path} is missing: start the run through run_sbatch.sh")
+    aeh: Checkout | None = snapshot.checkouts.get("aeh")
+    if aeh is None:
+        raise SystemExit(f"{snapshot_path} has no checkout.aeh line: run_sbatch.sh is out of date")
+    manifest = build_manifest(
+        config="S",
+        config_path=CONFIG_PATH,
+        snapshot=snapshot,
+        aeh=aeh,
+        seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
+        request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
+        backend=Backend(name="DragonExecutionBackendV1"),
+        cache=CacheState(cache="unknown", warmup=False),
+    )
+    write_manifest(manifest, out_dir)
+
+
 async def main():
     mp.set_start_method("dragon")
 
@@ -200,6 +257,8 @@ async def main():
     for stale in metrics_dir.glob("*.jsonl"):
         stale.unlink()
 
+    write_run_manifest(out_dir, config)
+
     job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
     t0 = time.monotonic()
     fg_discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
@@ -211,23 +270,16 @@ async def main():
     # few lines written before this point (job 24196).
     fg_metrics.attach_log_file(log_path)
 
-    # Opt-in event log (config "event_log": true). AsyncFlow's telemetry is the only place that
-    # knows when a task became ready, was submitted and started on the backend; the bridge
-    # writes those as AEH events to events/asyncflow.jsonl. Off by default so the parity
-    # baseline and existing runs are untouched until observation overhead is validated.
-    events_sink = None
-    if config.setdefault("event_log", False):
-        # Imported here so a run with the log off never needs aeh installed.
-        from aeh.observe.asyncflow_bridge import AsyncFlowBridge, attach
-        from aeh.observe.sink import JsonlSink
-
-        events_dir = out_dir / "events"
-        events_dir.mkdir(parents=True, exist_ok=True)
-        for stale in events_dir.glob("*.jsonl"):
-            stale.unlink()
-        events_sink = JsonlSink(events_dir / "asyncflow.jsonl")
-        bridge = AsyncFlowBridge(job_id, events_sink.write)
-        await attach(flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0))
+    # AsyncFlow's telemetry is the only place that knows when a task became ready, was queued,
+    # submitted and started on the backend, and it also carries node and GPU utilization samples.
+    # The bridge writes all of it as AEH events to events/asyncflow.jsonl.
+    events_dir = out_dir / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    for stale in events_dir.glob("*.jsonl"):
+        stale.unlink()
+    events_sink = JsonlSink(events_dir / "asyncflow.jsonl")
+    bridge = AsyncFlowBridge(job_id, events_sink.write)
+    await attach(flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0))
 
     handle = PipelineHandle(
         flow, config, out_dir,
@@ -270,8 +322,7 @@ async def main():
         raise
     finally:
         await flow.shutdown()
-        if events_sink is not None:
-            events_sink.close()
+        events_sink.close()
 
 
 if __name__ == "__main__":

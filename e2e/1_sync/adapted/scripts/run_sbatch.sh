@@ -128,6 +128,10 @@ write_env_snapshot() {
     # The flowgentic the venv imports, wherever its editable install points.
     fg_src=$(python3 -I -c 'import importlib.util as u; print(u.find_spec("flowgentic").submodule_search_locations[0])' 2>/dev/null) \
         || fg_src="$SOFTWARE_DIR/flowgentic"
+    local aeh_src
+    # The adaptive-execution-harness the venv imports, from its editable install.
+    aeh_src=$(python3 -I -c 'import importlib.util as u; print(u.find_spec("aeh").submodule_search_locations[0])' 2>/dev/null) \
+        || aeh_src="$SOFTWARE_DIR/adaptive-execution-harness"
     echo "# Written by run_sbatch.sh before main.py starts."
     echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "host=$(hostname)"
@@ -141,6 +145,7 @@ write_env_snapshot() {
     echo "dragonhpc=$(python3 -c 'import importlib.metadata as m; print(m.version("dragonhpc"))' 2>/dev/null || echo none) $(command -v dragon || echo none)"
     checkout cnio_usecase "$FG_DIR"
     checkout flowgentic "$fg_src"
+    checkout aeh "$aeh_src"
     checkout CageFlow "$SOFTWARE_DIR/CageFlow"
     checkout ProteinBuilder "$SOFTWARE_DIR/ProteinBuilder"
     checkout ProteinMPNN "$SOFTWARE_DIR/ProteinMPNN"
