@@ -8,7 +8,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 
 # The orchestration stack, as checked on rust. The science stack (CageFlow and what it
-# imports) is not installed from here: see INSTALL.md. requirements/rust-orchestration.txt
+# imports) is not installed from here: see INSTALL.md. requirements/node-orchestration.txt
 # pins everything below and its dependencies.
 dependencies = [
     # feat/cnio-naive-pipeline at 2eae782. The branch moves, and flowgentic main is a

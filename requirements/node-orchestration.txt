@@ -2,7 +2,7 @@
 # Python 3.11.4, Linux x86_64, pip 23.1.2. Orchestration only, no science stack.
 # Use it as constraints, so a new release upstream does not change the install:
 #
-#   pip install -c requirements/rust-orchestration.txt .
+#   pip install -c requirements/node-orchestration.txt .
 #
 # numpy is here only because dragonhpc requires it, without a version. In a venv
 # that also holds the science stack, numpy belongs to that stack: see INSTALL.md.

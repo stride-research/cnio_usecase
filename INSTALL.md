@@ -10,12 +10,12 @@ of it lives outside the venv.
 PY=/cvmfs/software.eessi.io/versions/2023.06/compat/linux/x86_64/usr/bin/python3.11
 unset PYTHONPATH
 "$PY" -m venv "$VENV"
-"$VENV/bin/pip" install -c requirements/rust-orchestration.txt .
+"$VENV/bin/pip" install -c requirements/node-orchestration.txt .
 ```
 
 - EESSI's Python 3.11.4, without `module load`: EESSI modules set `PYTHONPATH`, which
   shadows the venv's own packages (see `isolation/_shared.py`).
-- `-c requirements/rust-orchestration.txt` installs the versions checked on rust. Plain
+- `-c requirements/node-orchestration.txt` installs the versions checked on rust. Plain
   `pip install .` gives the same set today, but several dependencies, numpy among them, are
   not pinned by the packages that need them.
 - Linux x86_64 and Python 3.11 to 3.13 only: dragonhpc 0.14.0 has no sdist, and no wheels
@@ -48,7 +48,7 @@ The `~/software` paths are the ones `e2e/1_sync/adapted/src/main.py` builds.
   a separate venv the pipeline no longer uses.
 - `scripts/install_mpnn.sh` clones ProteinMPNN's default branch with `--depth 1`, so the
   commit is whatever upstream has that day.
-- In a venv that holds the science stack, don't use `requirements/rust-orchestration.txt`
+- In a venv that holds the science stack, don't use `requirements/node-orchestration.txt`
   as constraints: it pins numpy to the version dragonhpc resolved on its own, which the
   science stack may not accept. Use the record of the cluster venv instead.
 
