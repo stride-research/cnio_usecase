@@ -21,7 +21,7 @@ also where phase-2 fan-out and phase-3 decision gates will be inserted.
 
 PER-STAGE DISCORD NOTIFICATIONS live here, not in main.py or in any stage, and
 not generically inside PipelineHandle either -- deliberately. This is today's
-adapted/src/main.py's eight hand-written `fg_discord.notify(...)` calls,
+adapted/src/main.py's eight hand-written `aeh.observe.discord.notify(...)` calls,
 unchanged in wording, moved to the one place that now actually knows the stage
 order. A new stage announces itself by being given a line here; nothing can
 forget to wire it up because there is nowhere else the order is expressed.
@@ -40,7 +40,7 @@ import logging
 import pickle
 import time
 
-import flowgentic.discord as fg_discord
+import aeh.observe.discord
 
 from dock_files import dock_files_for_run
 from stages.design import design
@@ -71,7 +71,7 @@ async def cageflow(handle) -> None:
         m, s = divmod(int(time.monotonic() - t0), 60)
         return f"{m:02d}:{s:02d}"
 
-    fg_discord.notify(f"▶️ dock — starting (t+`{elapsed()}`)")
+    aeh.observe.discord.notify(f"▶️ dock — starting (t+`{elapsed()}`)")
     docked = await handle.run(dock)
 
     # Every dock is written to disk once, here, right after the dock stage, and handed to
@@ -80,12 +80,12 @@ async def cageflow(handle) -> None:
     # Everything below must be awaited before the block ends: if `await` is ever dropped from
     # a `handle.run` line (see PHASE 2 above), a task would lose its dock file mid-run.
     with dock_files_for_run(docked, handle.out_dir) as dock_files:
-        fg_discord.notify(
+        aeh.observe.discord.notify(
             f"▶️ geometry — starting (t+`{elapsed()}`), {len(docked)} dock(s) docked")
         geoms = await handle.run(geometry, docked, dock_files)
 
         logging.info(f"[dock_files] geometries pickle: {len(pickle.dumps(geoms))} B")
-        fg_discord.notify(f"▶️ select — starting (t+`{elapsed()}`)")
+        aeh.observe.discord.notify(f"▶️ select — starting (t+`{elapsed()}`)")
         selected = await handle.run(select, dock_files, geoms)
 
         if not selected:
@@ -97,18 +97,18 @@ async def cageflow(handle) -> None:
             print("Nothing selected -- nothing downstream to run.")
             return
 
-        fg_discord.notify(
+        aeh.observe.discord.notify(
             f"▶️ design — starting (t+`{elapsed()}`), {len(selected)} dock(s) selected")
         designed = await handle.run(design, docked, dock_files, geoms, selected)
 
-        fg_discord.notify(f"▶️ score_designs — starting (t+`{elapsed()}`)")
+        aeh.observe.discord.notify(f"▶️ score_designs — starting (t+`{elapsed()}`)")
         scored = await handle.run(score_designs, dock_files, geoms, designed)
 
-        fg_discord.notify(f"▶️ rosetta — starting (t+`{elapsed()}`)")
+        aeh.observe.discord.notify(f"▶️ rosetta — starting (t+`{elapsed()}`)")
         scores = await handle.run(rosetta, docked, dock_files, geoms, designed, scored)
 
-        fg_discord.notify(f"▶️ fold — starting (t+`{elapsed()}`)")
+        aeh.observe.discord.notify(f"▶️ fold — starting (t+`{elapsed()}`)")
         await handle.run(fold, docked, geoms, designed)
 
-        fg_discord.notify(f"▶️ export_af3 — starting (t+`{elapsed()}`)")
+        aeh.observe.discord.notify(f"▶️ export_af3 — starting (t+`{elapsed()}`)")
         await handle.run(export, dock_files, designed, scores)

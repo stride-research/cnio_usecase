@@ -49,10 +49,10 @@ from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackendV1
 
 import aeh.observe.asyncflow_bridge
+import aeh.observe.discord
 import aeh.observe.manifest
 import aeh.observe.sink
 
-import flowgentic.discord as fg_discord
 import flowgentic.metrics as fg_metrics
 from flowgentic.handle import PipelineHandle
 
@@ -250,7 +250,7 @@ async def main():
 
     job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
     t0 = time.monotonic()
-    fg_discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
+    aeh.observe.discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
 
     backend = await DragonExecutionBackendV1()
     flow = await WorkflowEngine.create(backend=backend)
@@ -305,10 +305,10 @@ async def main():
         funnel = _funnel(out_dir, stats)
         funnel["exported"] = n_qualifying
 
-        fg_discord.run_finished(
+        aeh.observe.discord.run_finished(
             job_id=job_id, wall_s=time.monotonic() - t0, funnel=funnel, out_dir=out_dir)
     except Exception as exc:
-        fg_discord.run_failed(
+        aeh.observe.discord.run_failed(
             job_id=job_id, error=f"{type(exc).__name__}: {exc}", out_dir=out_dir)
         raise
     finally:
