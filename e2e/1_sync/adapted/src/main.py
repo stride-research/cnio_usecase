@@ -268,7 +268,7 @@ async def main():
         stale.unlink()
     events_sink = aeh.observe.sink.JsonlSink(events_dir / "asyncflow.jsonl")
     bridge = aeh.observe.asyncflow_bridge.AsyncFlowBridge(job_id, events_sink.write)
-    await aeh.observe.asyncflow_bridge.attach(
+    telemetry = await aeh.observe.asyncflow_bridge.attach(
         flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0)
     )
 
@@ -312,6 +312,10 @@ async def main():
             job_id=job_id, error=f"{type(exc).__name__}: {exc}", out_dir=out_dir)
         raise
     finally:
+        # Telemetry first: AsyncFlow's shutdown() does not stop it, and its resource-polling
+        # adapter keeps the process alive after the run (job 40951 hung 7 minutes, cancelled).
+        # Stopping it emits SessionEnded, so the sink closes last.
+        await telemetry.stop()
         await flow.shutdown()
         events_sink.close()
 
