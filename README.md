@@ -23,3 +23,21 @@ CI only runs code that someone with write access has put in this repository.
   commits to a branch in this repository, and runs CI on that branch.
 
 Contribution guide — TODO, coming soon.
+
+## Config conventions
+
+These hold for `e2e/*/config/config.json` and are relied on by the code, not just habit:
+
+- **Seeds end in `_seed`** (`rosetta_seed`, `fold_seed`) and are integers. `main.py` collects every
+  such key into the run manifest, so a new seed is recorded as soon as it is named this way.
+- **Durations in seconds end in `_s`** (`fold_timeout_s`, `telemetry_poll_s`).
+- **Keys start with their stage** (`rosetta_*`, `fold_*`, `mpnn_*`, `postredesign_*`, `prescore_*`).
+- **Every key is explicit.** Nothing relies on a default buried in code, so the file alone says what
+  ran. `_README` in the file explains where each value came from.
+- **Deployment locations never go in the file** (`cageflow_dir`, `cage_designer_path`, `mpnn_dir`,
+  `scaffold_pdb`, `colabfold_*`, `out_dir`). `load_config()` overwrites them from
+  `CNIO_SOFTWARE_DIR` and `CAGEFLOW_OUT_DIR`, so a committed config works in any home directory.
+- **The manifest keeps a config's name and SHA-256, never its contents.** The exact file used is
+  copied to `config.used.json` in the results directory.
+- **One config per comparison.** Track A and Track B read the same file so parity has a fixed point.
+

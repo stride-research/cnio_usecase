@@ -48,16 +48,9 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackendV1
 
-from aeh.observe.asyncflow_bridge import AsyncFlowBridge, attach
-from aeh.observe.manifest import (
-    Backend,
-    CacheState,
-    Checkout,
-    build_manifest,
-    read_env_snapshot,
-    write_manifest,
-)
-from aeh.observe.sink import JsonlSink
+import aeh.observe.asyncflow_bridge
+import aeh.observe.manifest
+import aeh.observe.sink
 
 import flowgentic.discord as fg_discord
 import flowgentic.metrics as fg_metrics
@@ -207,23 +200,19 @@ def write_run_manifest(out_dir: Path, config: dict) -> None:
     """
     snapshot_path = out_dir / "env_snapshot.txt"
     try:
-        snapshot = read_env_snapshot(snapshot_path)
-    except FileNotFoundError:
-        raise SystemExit(f"{snapshot_path} is missing: start the run through run_sbatch.sh")
-    aeh: Checkout | None = snapshot.checkouts.get("aeh")
-    if aeh is None:
-        raise SystemExit(f"{snapshot_path} has no checkout.aeh line: run_sbatch.sh is out of date")
-    manifest = build_manifest(
-        config="S",
-        config_path=CONFIG_PATH,
-        snapshot=snapshot,
-        aeh=aeh,
-        seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
-        request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
-        backend=Backend(name="DragonExecutionBackendV1"),
-        cache=CacheState(cache="unknown", warmup=False),
-    )
-    write_manifest(manifest, out_dir)
+        snapshot = aeh.observe.manifest.read_env_snapshot(snapshot_path)
+        manifest = aeh.observe.manifest.build_manifest(
+            config="S",
+            config_path=CONFIG_PATH,
+            snapshot=snapshot,
+            seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
+            request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
+            backend=aeh.observe.manifest.Backend(name="DragonExecutionBackendV1"),
+            cache=aeh.observe.manifest.CacheState(cache="unknown", warmup=False),
+        )
+    except (FileNotFoundError, ValueError) as err:
+        raise SystemExit(f"cannot write the run manifest: {err}. Start through run_sbatch.sh")
+    aeh.observe.manifest.write_manifest(manifest, out_dir)
 
 
 async def main():
@@ -277,9 +266,11 @@ async def main():
     events_dir.mkdir(parents=True, exist_ok=True)
     for stale in events_dir.glob("*.jsonl"):
         stale.unlink()
-    events_sink = JsonlSink(events_dir / "asyncflow.jsonl")
-    bridge = AsyncFlowBridge(job_id, events_sink.write)
-    await attach(flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0))
+    events_sink = aeh.observe.sink.JsonlSink(events_dir / "asyncflow.jsonl")
+    bridge = aeh.observe.asyncflow_bridge.AsyncFlowBridge(job_id, events_sink.write)
+    await aeh.observe.asyncflow_bridge.attach(
+        flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0)
+    )
 
     handle = PipelineHandle(
         flow, config, out_dir,
