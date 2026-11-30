@@ -16,7 +16,10 @@ dependencies = [
     "flowgentic @ git+https://github.com/stride-research/flowgentic.git@2eae782a34ac4b9da12ea886c4fe1961c24d31cb",
     "radical.asyncflow==0.5.1",
     # main.py imports DragonExecutionBackendV1, which RHAPSODY removed in 0.5.0.
-    "rhapsody-py[dragon]==0.4.0",
+    # The telemetry extra is what AsyncFlow's start_telemetry() needs (opentelemetry); the
+    # cluster venv installs it without deps, because the dragon extra would downgrade dragonhpc.
+    "rhapsody-py[dragon,telemetry]==0.4.0",
+    "nvidia-ml-py==13.615.71",
     "dragonhpc==0.14.0",
     "python-dotenv>=1.0",
     # Event schema, AsyncFlow telemetry bridge, JSONL sink and run manifest (main.py).
