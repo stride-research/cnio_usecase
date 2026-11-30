@@ -156,6 +156,18 @@ write_env_snapshot() {
 }
 
 mkdir -p "$OUT_DIR"
+
+# Dragon's GPU telemetry loads libnvidia-ml through pynvml. The venv's Python is EESSI's, and its
+# loader does not search the host's /usr/lib/x86_64-linux-gnu, so NVML was "not found", the
+# collector silently reported no GPU, and the event log had no per_gpu samples (job 40956).
+# Expose only that one library, through a private directory, rather than the whole host lib dir.
+NVML_SO=/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1
+if [ -e "$NVML_SO" ]; then
+    mkdir -p "$OUT_DIR/.nvml"
+    ln -sf "$NVML_SO" "$OUT_DIR/.nvml/libnvidia-ml.so.1"
+    export LD_LIBRARY_PATH="$OUT_DIR/.nvml${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 cp "$CONFIG" "$OUT_DIR/config.used.json"
 write_env_snapshot > "$OUT_DIR/env_snapshot.txt"
 
