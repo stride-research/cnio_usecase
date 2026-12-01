@@ -48,10 +48,11 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackendV1
 
-import aeh.observe.asyncflow_bridge
-import aeh.observe.discord
-import aeh.observe.manifest
-import aeh.observe.sink
+import aeh.observe.events.emitter
+import aeh.observe.events.sink
+import aeh.observe.notify.discord
+import aeh.observe.run.manifest
+import aeh.observe.sources.asyncflow
 
 import flowgentic.metrics as fg_metrics
 from flowgentic.handle import PipelineHandle
@@ -200,19 +201,19 @@ def write_run_manifest(out_dir: Path, config: dict) -> None:
     """
     snapshot_path = out_dir / "env_snapshot.txt"
     try:
-        snapshot = aeh.observe.manifest.read_env_snapshot(snapshot_path)
-        manifest = aeh.observe.manifest.build_manifest(
+        snapshot = aeh.observe.run.manifest.read_env_snapshot(snapshot_path)
+        manifest = aeh.observe.run.manifest.build_manifest(
             config="S",
             config_path=CONFIG_PATH,
             snapshot=snapshot,
             seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
             request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
-            backend=aeh.observe.manifest.Backend(name="DragonExecutionBackendV1"),
-            cache=aeh.observe.manifest.CacheState(cache="unknown", warmup=False),
+            backend=aeh.observe.run.manifest.Backend(name="DragonExecutionBackendV1"),
+            cache=aeh.observe.run.manifest.CacheState(cache="unknown", warmup=False),
         )
     except (FileNotFoundError, ValueError) as err:
         raise SystemExit(f"cannot write the run manifest: {err}. Start through run_sbatch.sh")
-    aeh.observe.manifest.write_manifest(manifest, out_dir)
+    aeh.observe.run.manifest.write_manifest(manifest, out_dir)
 
 
 async def main():
@@ -250,7 +251,7 @@ async def main():
 
     job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
     t0 = time.monotonic()
-    aeh.observe.discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
+    aeh.observe.notify.discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
 
     backend = await DragonExecutionBackendV1()
     flow = await WorkflowEngine.create(backend=backend)
@@ -266,9 +267,14 @@ async def main():
     events_dir.mkdir(parents=True, exist_ok=True)
     for stale in events_dir.glob("*.jsonl"):
         stale.unlink()
-    events_sink = aeh.observe.sink.JsonlSink(events_dir / "asyncflow.jsonl")
-    bridge = aeh.observe.asyncflow_bridge.AsyncFlowBridge(job_id, events_sink.write)
-    telemetry = await aeh.observe.asyncflow_bridge.attach(
+    # One file per process, named so that pids from different nodes cannot collide. Every writer
+    # in this process (today only the AsyncFlow bridge) goes through one Emitter and one counter.
+    events_sink = aeh.observe.events.sink.JsonlSink(
+        events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl"
+    )
+    emitter = aeh.observe.events.emitter.Emitter(job_id, events_sink.write)
+    bridge = aeh.observe.sources.asyncflow.AsyncFlowBridge(emitter)
+    telemetry = await aeh.observe.sources.asyncflow.attach(
         flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0)
     )
 
@@ -305,10 +311,10 @@ async def main():
         funnel = _funnel(out_dir, stats)
         funnel["exported"] = n_qualifying
 
-        aeh.observe.discord.run_finished(
+        aeh.observe.notify.discord.run_finished(
             job_id=job_id, wall_s=time.monotonic() - t0, funnel=funnel, out_dir=out_dir)
     except Exception as exc:
-        aeh.observe.discord.run_failed(
+        aeh.observe.notify.discord.run_failed(
             job_id=job_id, error=f"{type(exc).__name__}: {exc}", out_dir=out_dir)
         raise
     finally:

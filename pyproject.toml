@@ -23,7 +23,7 @@ dependencies = [
     "dragonhpc==0.14.0",
     "python-dotenv>=1.0",
     # Event schema, AsyncFlow telemetry bridge, JSONL sink and run manifest (main.py).
-    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@3bf62683b8c3aa1741696111289abf561c5cfeff",
+    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@c136ddf966e329442b9365e31da2dbd2bba9e47b",
     # metrics/schema.py
     "pydantic>=2.0",
 ]
