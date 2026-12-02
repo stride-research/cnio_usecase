@@ -31,10 +31,10 @@ These hold for `e2e/*/config/config.json` and are relied on by the code, not jus
 - **Seeds end in `_seed`** (`rosetta_seed`, `fold_seed`) and are integers. `main.py` collects every
   such key into the run manifest, so a new seed is recorded as soon as it is named this way.
 - **Durations in seconds end in `_s`** (`fold_timeout_s`, `telemetry_poll_s`).
-- **`observe` is the one switch for AEH observation.** Absent means on, and normal runs never set
-  it. `"observe": false` writes no events, in the parent or any worker, attaches no AsyncFlow
-  telemetry, and changes nothing else. It exists for the overhead pilot, and the config copied to
-  `config.used.json` records that it was off.
+- **`observe` is the one switch for AEH observation.** Every config sets it, `true` for normal
+  runs. `false` writes no events, in the parent or any worker, attaches no AsyncFlow telemetry, and
+  changes nothing else. It exists for the overhead pilot: that config differs from the normal one
+  by this single line, so the config hash in the manifest and `config.used.json` show it.
 - **Keys start with their stage** (`rosetta_*`, `fold_*`, `mpnn_*`, `postredesign_*`, `prescore_*`).
 - **Every key is explicit.** Nothing relies on a default buried in code, so the file alone says what
   ran. `_README` in the file explains where each value came from.
