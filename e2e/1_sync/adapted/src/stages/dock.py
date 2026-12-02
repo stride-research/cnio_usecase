@@ -135,8 +135,8 @@ async def dock(handle):
             chunk_size = math.ceil(len(solutions) / n_prescore_chunks)
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
-            # chunk_index names the task (t-prescore-run-<chunk_index>); the body ignores it.
-            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("run", chunk_index),
+            # chunk_index names the task (t-prescore-all-<chunk_index>); the body ignores it.
+            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
                      description="Steric prescore for one chunk of candidate poses")
             async def task_prescore_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions
@@ -346,9 +346,9 @@ async def dock(handle):
         logging.info(f"[dock_2c] pair search: {len(pre_a)} x {len(pre_b)} = "
               f"{len(pre_a) * len(pre_b)} candidate pairs over {len(chunks_a)} chunk(s)")
 
-        # chunk_index names the task (t-dock_two_component_pair_search-run-<chunk_index>).
+        # chunk_index names the task (t-dock_two_component_pair_search-all-<chunk_index>).
         @handle.worker(name="dock_two_component_pair_search",
-                 key=lambda chunk_index, chunk_a, grid_size: ("run", chunk_index),
+                 key=lambda chunk_index, chunk_a, grid_size: ("all", chunk_index),
                  description="Cross-contact pair search for one chunk of component-A candidates")
         async def task_scan_2c_chunk(chunk_index: int, chunk_a: list, grid_size: int):
             from CageFlow import _scan_2c_chunk_worker
@@ -385,7 +385,7 @@ async def dock(handle):
             chunk_size = math.ceil(len(solutions) / n_prescore_chunks)
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
-            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("run", chunk_index),
+            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
                      description="Steric prescore for one chunk of two-component candidate poses")
             async def task_prescore_2c_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions_2c

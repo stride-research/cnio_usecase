@@ -57,5 +57,5 @@ async def task_fold(dock_index, list_index, pre): ...      # task t-fold_oligome
 
 A run writes `events/` (the parent's file and one `worker-<host>-<pid>.jsonl` per worker process).
 `aeh.observe.state.rebuild.rebuild_tasks` turns them into tasks and attempts. `compute_stats.json`
-is no longer written, so `metrics/collect.py` and `metrics/METRICS.md` are outdated.
+is no longer written, and the old `metrics/` collector (which read it) is deleted.
 

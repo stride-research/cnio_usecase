@@ -166,7 +166,7 @@ attribute the match to something both current implementations happen to share.
      leaving 4.4s for everything that is not a timed task: start-up, the steps it does not
      time separately, and any `Executor`/`Budget` cost. That fits
      `"executor": "sequential"` (`original/config.json`), whose `submit()` runs each task
-     inline (`metrics/METRICS.md`). If `fold_msa` did overlap GPU work in this run, as its
+     inline (the since-deleted `metrics/METRICS.md`). If `fold_msa` did overlap GPU work in this run, as its
      row says, the leftover is at most 22s. Either way it is a few percent of the 335s gap.
    - **Track B runs about 3.5 tasks at a time.** Its tasks sum to 725.6s against
      `wall_s=209`. The per-stage `asyncio.gather` starts 8 prescore chunks, 2 designs,

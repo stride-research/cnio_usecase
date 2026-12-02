@@ -105,9 +105,8 @@ call site, so the trap is unreachable here. Worth telling Aymen.
 Tried, then dropped. Two reasons: it is a return-value contract between her
 wiring and `main.py`, and its "one value per stage" shape stops being true in
 phase 2 when stages fan out per candidate. `main.py` instead builds its
-Discord funnel from the run's **output files** — `compute_stats.json` for
-task counts and `history.jsonl` for per-dock status — the same pattern
-`metrics/collect.py` already uses without importing CageFlow.
+Discord funnel from the run's **output files** and AEH events — the rebuilt tasks for task
+counts and `history.jsonl` for per-dock status — without importing CageFlow.
 
 ## Ownership after this
 

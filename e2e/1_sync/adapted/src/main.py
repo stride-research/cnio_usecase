@@ -203,7 +203,7 @@ def _funnel(out_dir: Path, tasks: dict[TaskId, Task]) -> dict:
     """The Discord summary, from her documented output files and the rebuilt tasks.
 
     ``history.jsonl`` has one record per (dock, stage-outcome); the last status per dock index
-    wins. The same field names are read by ``metrics/collect.py``.
+    wins.
     """
     history_path = out_dir / "history.jsonl"
     records = ([json.loads(line) for line in history_path.read_text().splitlines() if line.strip()]
