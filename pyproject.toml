@@ -1,7 +1,7 @@
 [project]
 name = "cnio_usecase"
 version = "0.1.0"
-description = "CNIO CageFlow pipeline: the domain-specific glue, stages, and configs that run on top of flowgentic"
+description = "CNIO CageFlow pipeline: the domain-specific glue, stages, and configs that run on top of AEH, AsyncFlow, RHAPSODY and Dragon"
 readme = "README.md"
 # dragonhpc 0.14.0 has wheels for CPython 3.10-3.13 on Linux x86_64 only, and no sdist.
 # The cluster uses EESSI's Python 3.11.4.
@@ -11,9 +11,6 @@ requires-python = ">=3.11,<3.14"
 # imports) is not installed from here: see INSTALL.md. requirements/node-orchestration.txt
 # pins everything below and its dependencies.
 dependencies = [
-    # feat/cnio-naive-pipeline at 2eae782. The branch moves, and flowgentic main is a
-    # different package under the same name, without handle/metrics/discord.
-    "flowgentic @ git+https://github.com/stride-research/flowgentic.git@2eae782a34ac4b9da12ea886c4fe1961c24d31cb",
     "radical.asyncflow==0.5.1",
     # main.py imports DragonExecutionBackendV1, which RHAPSODY removed in 0.5.0.
     # The telemetry extra is what AsyncFlow's start_telemetry() needs (opentelemetry); the
@@ -22,8 +19,9 @@ dependencies = [
     "nvidia-ml-py==13.615.71",
     "dragonhpc==0.14.0",
     "python-dotenv>=1.0",
-    # Event schema, AsyncFlow telemetry bridge, JSONL sink and run manifest (main.py).
-    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@9fb26cba3606b699383a02b07fd156f775ad4151",
+    # The Handle and its worker side, the event schema and writers, task state and the run
+    # manifest (main.py and the stages).
+    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@0bc9a9174812987d02d72cb108da1df0066a2b29",
     # metrics/schema.py
     "pydantic>=2.0",
 ]

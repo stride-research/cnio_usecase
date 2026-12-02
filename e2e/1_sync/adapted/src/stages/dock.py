@@ -48,7 +48,7 @@ async def dock(handle):
 
     if not config.get("scaffold_pdb_b"):
         # ================================================================== dock: setup + scan ===
-        @handle.worker(name="dock_setup",
+        @handle.worker(name="dock_setup", key=handle.once,
                  description="One-component dock setup: prepare scaffold, scan_docking")
         async def task_dock_setup():
             import CageFlow as _cf
@@ -135,16 +135,17 @@ async def dock(handle):
             chunk_size = math.ceil(len(solutions) / n_prescore_chunks)
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
-            @handle.worker(name="prescore",
+            # chunk_index names the task (t-prescore-run-<chunk_index>); the body ignores it.
+            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("run", chunk_index),
                      description="Steric prescore for one chunk of candidate poses")
-            async def task_prescore_chunk(chunk):
+            async def task_prescore_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions
                 return prescore_solutions(
                     pdb_raw, canonical_axis, coset_reps, R_align, com, chunk, config,
                     cage_designer_path, flip=config.get("flip", False))
 
             _t0 = time.monotonic()
-            chunk_tasks = [task_prescore_chunk(c) for c in chunks]
+            chunk_tasks = [task_prescore_chunk(n, c) for n, c in enumerate(chunks)]
             chunk_results = await asyncio.gather(*chunk_tasks)
             prescores = []
             for part in chunk_results:
@@ -159,7 +160,7 @@ async def dock(handle):
             solutions = [solutions[i] for i in keep]
 
         # ==================================================================== dock: materialize ===
-        @handle.worker(name="dock_oligomer",
+        @handle.worker(name="dock_oligomer", key=handle.once,
                  description="Materialize every kept pose into a full docked oligomer")
         async def task_materialize():
             from CageFlow import _materialize_dock
@@ -179,7 +180,7 @@ async def dock(handle):
         # (geometry's cross_* branch, Rosetta's _2c scorer, fold's two-component skip)
         # already existed and was unreachable dead code until this branch; nothing past
         # this point needed to change to support it.
-        @handle.worker(name="dock_setup",
+        @handle.worker(name="dock_setup", key=handle.once,
                  description="Two-component dock setup: prepare both scaffolds, self-placement scan")
         async def task_dock_setup_2c():
             import CageFlow as _cf
@@ -345,9 +346,11 @@ async def dock(handle):
         logging.info(f"[dock_2c] pair search: {len(pre_a)} x {len(pre_b)} = "
               f"{len(pre_a) * len(pre_b)} candidate pairs over {len(chunks_a)} chunk(s)")
 
+        # chunk_index names the task (t-dock_two_component_pair_search-run-<chunk_index>).
         @handle.worker(name="dock_two_component_pair_search",
+                 key=lambda chunk_index, chunk_a, grid_size: ("run", chunk_index),
                  description="Cross-contact pair search for one chunk of component-A candidates")
-        async def task_scan_2c_chunk(chunk_a: list, grid_size: int):
+        async def task_scan_2c_chunk(chunk_index: int, chunk_a: list, grid_size: int):
             from CageFlow import _scan_2c_chunk_worker
             return _scan_2c_chunk_worker(
                 chunk_a, pre_b, interaction_cutoff, cross_clash_dist, cross_contact_dist,
@@ -356,7 +359,7 @@ async def dock(handle):
                 config.get("w_cross_clash", 1.0), grid_size, cage_designer_path, ref_coset_only)
 
         _t0 = time.monotonic()
-        scan_tasks = [task_scan_2c_chunk(c, grid_size) for c in chunks_a]
+        scan_tasks = [task_scan_2c_chunk(n, c, grid_size) for n, c in enumerate(chunks_a)]
         scan_results = await asyncio.gather(*scan_tasks)
         solutions = []
         for part in scan_results:
@@ -382,16 +385,16 @@ async def dock(handle):
             chunk_size = math.ceil(len(solutions) / n_prescore_chunks)
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
-            @handle.worker(name="prescore",
+            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("run", chunk_index),
                      description="Steric prescore for one chunk of two-component candidate poses")
-            async def task_prescore_2c_chunk(chunk):
+            async def task_prescore_2c_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions_2c
                 return prescore_solutions_2c(
                     pdb_raw_a, pdb_raw_b, axis_a, axis_b, reps_a, reps_b, R_align_a, R_align_b,
                     com_a, com_b, chunk, config, cage_designer_path, flip_a=flip_a, flip_b=flip_b)
 
             _t0 = time.monotonic()
-            chunk_tasks = [task_prescore_2c_chunk(c) for c in chunks]
+            chunk_tasks = [task_prescore_2c_chunk(n, c) for n, c in enumerate(chunks)]
             chunk_results = await asyncio.gather(*chunk_tasks)
             prescores = []
             for part in chunk_results:
@@ -405,7 +408,7 @@ async def dock(handle):
                   f"({n_ok} sterically admissible); materializing {len(keep)}")
             solutions = [solutions[i] for i in keep]
 
-        @handle.worker(name="dock_oligomer",
+        @handle.worker(name="dock_oligomer", key=handle.once,
                  description="Materialize every kept pose into a full two-component docked oligomer")
         async def task_materialize_2c():
             from CageFlow import _materialize_dock_2c

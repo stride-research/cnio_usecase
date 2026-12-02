@@ -17,12 +17,12 @@ by value, and the Dragon child could not import it back.
 
 THE ACTUAL RULE, which is sharper than "never share code": by-reference is
 fine *if the worker can perform the import*. A function from a pip-INSTALLED
-package (`flowgentic.metrics`) round-trips cleanly. A function from a loose
+package (`aeh.handle.worker`) round-trips cleanly. A function from a loose
 source file shipped beside the job does not, because the worker inherits none
 of the launcher's sys.path.
 
 THE NEW RULE THIS RESTRUCTURE ADDS: a worker body must never reference `handle`.
-Every stage receives `handle` (a PipelineHandle) as its first argument, and a
+Every stage receives `handle` (an aeh Handle) as its first argument, and a
 nested worker closing over it would try to pickle `handle._flow` -- the AsyncFlow
 engine itself -- into the Dragon child. Every stage already follows the
 correct pattern: bind `config, out_dir = handle.config, handle.out_dir` BEFORE
@@ -67,7 +67,7 @@ SCANNED_FILES = [SRC_DIR / "main.py", SRC_DIR / "pipeline.py",
 #: Top-level packages a Dragon child can import before `_prepare()` has put
 #: CageFlow's directories on its sys.path: the stdlib, plus the installed
 #: packages listed here. Add a package only once the cluster venv installs it.
-CHILD_IMPORTABLE = frozenset(sys.stdlib_module_names) | {"flowgentic"}
+CHILD_IMPORTABLE = frozenset(sys.stdlib_module_names) | {"aeh"}
 
 #: The `handle` attributes that are plain data, safe to bind before a worker is
 #: defined. Anything else read off `handle` still reaches the engine.
@@ -311,8 +311,8 @@ def find_ctx_captures(source: str) -> list[str]:
     return sorted({v for kind, v in _captures(source) if kind == "handle"})
 
 
-def test_flowgentic_is_installed_not_loose():
-    """Worker bodies import flowgentic.metrics, so it must be a real installed package.
+def test_aeh_is_installed_not_loose():
+    """The shipped worker function imports aeh.handle.worker, so it must be a real installed package.
 
     If it ever resolves from a loose path shipped next to the job instead, the
     by-reference pickle that every worker body relies on would fail inside the
@@ -321,11 +321,11 @@ def test_flowgentic_is_installed_not_loose():
     launch script's `pip install` step does that -- but it does catch the
     package being removed or renamed.
     """
-    import flowgentic.metrics as m
+    import aeh.handle.worker as m
 
-    assert hasattr(m, "_prepare") and hasattr(m, "_snapshot") and hasattr(m, "_write"), (
-        "flowgentic.metrics is importable but missing _prepare/_snapshot/_write -- "
-        "PipelineHandle.worker()'s wrapper depends on all three."
+    assert hasattr(m, "run_payload") and hasattr(m, "WorkerContext"), (
+        "aeh.handle.worker is importable but missing run_payload/WorkerContext -- "
+        "Handle.worker()'s remote function depends on both."
     )
 
 

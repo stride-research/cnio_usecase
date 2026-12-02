@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sync cnio_usecase and flowgentic to their tracked branch's current tip on this
+# Sync cnio_usecase and AEH to their tracked branch's current tip on this
 # cluster. Run this before submitting anything from cnio_usecase -- see the
 # sync-convention note in /context (Thesis/context/current-implementation.md).
 #
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 CNIO_USECASE_DIR="$HOME/software/cnio_usecase"
-FLOWGENTIC_DIR="$HOME/software/flowgentic"
+AEH_DIR="$HOME/software/adaptive-execution-harness"
 VENV="$HOME/.venvs/cnio_usecase"
 SELF="$CNIO_USECASE_DIR/scripts/sync.sh"
 
@@ -43,16 +43,16 @@ if [ "$_self_before" != "$_self_after" ]; then
     exec bash "$SELF"
 fi
 
-sync_repo "$FLOWGENTIC_DIR" "flowgentic"
+sync_repo "$AEH_DIR" "aeh"
 
-# Always re-run, even if flowgentic's commit didn't move -- cheap (a few seconds),
+# Always re-run, even if AEH's commit didn't move -- cheap (a few seconds),
 # and it's the only way to guarantee pip's installed metadata (entry points,
 # pyproject.toml changes) never goes stale after a pull. A plain `git pull` alone
 # would NOT catch that: editable installs reflect source-code edits immediately,
 # but not changes to the package's own metadata.
 source "$VENV/bin/activate"
-python3 -m pip install --no-deps --quiet -e "$FLOWGENTIC_DIR"
-echo "[flowgentic] editable install refreshed"
+python3 -m pip install --no-deps --quiet -e "$AEH_DIR"
+echo "[aeh] editable install refreshed"
 
 # .env is gitignored on purpose (it's a secret -- DISCORD_WEBHOOK_URL), so it never
 # comes along on a fresh clone and this sync can't restore it even if it wanted to.

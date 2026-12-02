@@ -43,8 +43,19 @@ These hold for `e2e/*/config/config.json` and are relied on by the code, not jus
 
 ## Observation comes from AEH
 
-Observation and instrumentation come from `aeh.observe` (events, manifest, notifications). Anything
-that still imports `flowgentic.metrics` (`main.py`'s `compute_stats` and log helpers, the
-`PipelineHandle` task wrapper, the two guard tests) is outdated and is on its way out. Do not build
-on it, and do not treat `compute_stats.json` as the source of truth for resource use.
+Observation and instrumentation come from AEH. `main.py` builds an `aeh.handle.handle.Handle` and
+every stage receives it, so there is no `flowgentic` dependency any more. Each worker is declared
+with a required `key` that names its task from the call's data, never from the call order:
+
+```python
+@handle.worker(name="fold_oligomer", resource="gpu",
+               key=lambda dock_index, list_index, pre: (f"dock{dock_index}", list_index))
+async def task_fold(dock_index, list_index, pre): ...      # task t-fold_oligomer-dock1-3
+
+@handle.worker(name="export_af3_jobs", key=handle.once)    # a worker called once per run
+```
+
+A run writes `events/` (the parent's file and one `worker-<host>-<pid>.jsonl` per worker process).
+`aeh.observe.state.rebuild.rebuild_tasks` turns them into tasks and attempts. `compute_stats.json`
+is no longer written, so `metrics/collect.py` and `metrics/METRICS.md` are outdated.
 

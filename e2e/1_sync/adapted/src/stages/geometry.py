@@ -21,7 +21,8 @@ async def geometry(handle, docked_oligomers, dock_files):
     cross_contact_dist = config["cross_contact_dist"]
     cross_clash_dist = config["cross_clash_dist"]
 
-    @handle.worker(name="evaluate_geometry", description="Clash/contact geometry evaluation")
+    @handle.worker(name="evaluate_geometry", key=handle.once,
+                   description="Clash/contact geometry evaluation")
     async def task_geometry(dock_files: list[str]):
         import pickle
         from CageFlow import _evaluate_one_geometry

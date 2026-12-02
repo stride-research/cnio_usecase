@@ -98,6 +98,7 @@ async def fold(handle, docked_oligomers, geometries, designed_oligomers):
                   f"{f'; {len(fold_duplicate_of)} duplicate(s) reused, not refolded' if fold_duplicate_of else ''})")
 
             @handle.worker(name="fold_oligomer", resource="gpu",
+                     key=lambda dock_index, list_index, pre: (f"dock{dock_index}", list_index),
                      description="ColabFold structure prediction for one designed sequence")
             async def task_fold(dock_index: int, list_index: int, pre: dict):
                 from CageFlow import _fetch_one_msa, _fold_one_sequence

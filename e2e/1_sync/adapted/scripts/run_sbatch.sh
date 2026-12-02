@@ -84,19 +84,19 @@ else
     export FLOWGENTIC_ENV_FILE="$HOME/software/cnio_usecase/.env"
 fi
 
-# Dragon children must `import flowgentic` to deserialize their tasks (cloudpickle ships by
+# Dragon children must `import aeh` to deserialize their tasks (cloudpickle ships by
 # reference), so it has to be on site-packages, not just sitting next to this script.
 # Checked, not installed: two jobs installing into one venv at once race each other,
 # and the editable build can fetch hatchling from PyPI on the compute node. -I so
 # that neither PYTHONPATH nor the cwd can satisfy the import.
-if ! import_err=$(python3 -I -c 'import flowgentic.handle, dotenv' 2>&1); then
+if ! import_err=$(python3 -I -c 'import aeh.handle.handle, dotenv' 2>&1); then
     import_err=${import_err##*$'\n'}  # the traceback's last line
     cat >&2 <<EOF
-run_sbatch.sh: flowgentic.handle and dotenv must import from $VENV
+run_sbatch.sh: aeh.handle.handle and dotenv must import from $VENV
   $import_err
 Install them once, from a login node, before submitting:
   source "$VENV/bin/activate"
-  python3 -m pip install --no-deps -e "$SOFTWARE_DIR/flowgentic" python-dotenv
+  python3 -m pip install --no-deps -e "$SOFTWARE_DIR/adaptive-execution-harness" python-dotenv
 EOF
     exit 1
 fi
@@ -124,10 +124,6 @@ checkout() {
 }
 
 write_env_snapshot() {
-    local fg_src
-    # The flowgentic the venv imports, wherever its editable install points.
-    fg_src=$(python3 -I -c 'import importlib.util as u; print(u.find_spec("flowgentic").submodule_search_locations[0])' 2>/dev/null) \
-        || fg_src="$SOFTWARE_DIR/flowgentic"
     local aeh_src
     # The adaptive-execution-harness the venv imports, from its editable install.
     aeh_src=$(python3 -I -c 'import importlib.util as u; print(u.find_spec("aeh").submodule_search_locations[0])' 2>/dev/null) \
@@ -144,7 +140,6 @@ write_env_snapshot() {
     echo "python=$(python3 -c 'import platform, sys; print(platform.python_version(), sys.executable)')"
     echo "dragonhpc=$(python3 -c 'import importlib.metadata as m; print(m.version("dragonhpc"))' 2>/dev/null || echo none) $(command -v dragon || echo none)"
     checkout cnio_usecase "$FG_DIR"
-    checkout flowgentic "$fg_src"
     checkout aeh "$aeh_src"
     checkout CageFlow "$SOFTWARE_DIR/CageFlow"
     checkout ProteinBuilder "$SOFTWARE_DIR/ProteinBuilder"

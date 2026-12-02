@@ -203,13 +203,13 @@ def test_capture_from_a_nested_scope_inside_the_worker():
 def test_only_stdlib_and_allowlisted_packages_are_importable_by_the_child():
     found = _module("""
         import json
-        import flowgentic.metrics as fg_metrics
+        import aeh.handle.worker as aeh_worker
         import numpy as np
 
         async def score(handle):
             @handle.worker(name="x")
             async def task_x():
-                return json.dumps, fg_metrics.LOG_FORMAT, np.mean
+                return json.dumps, aeh_worker.LOG_FORMAT, np.mean
     """)
     assert _names(found) == {"np"}
 
@@ -287,7 +287,7 @@ def test_worker_capturing_another_worker():
 
 #: The shape every stage file uses: plain data off `handle` before the worker,
 #: CageFlow imported in the stage for parent-side use and again inside the
-#: worker for the child, stdlib and flowgentic used freely.
+#: worker for the child, stdlib and aeh used freely.
 CORRECT_STAGE = """
     from __future__ import annotations
 
@@ -297,8 +297,8 @@ CORRECT_STAGE = """
     import os
     from pathlib import Path
 
-    import flowgentic.metrics as fg_metrics
-    from flowgentic.handle import PipelineHandle
+    import aeh.handle.worker as aeh_worker
+    from aeh.handle.handle import Handle
 
     N_CHUNKS = int(os.environ.get("SLURM_CPUS_PER_TASK") or 8)
 
@@ -330,7 +330,7 @@ CORRECT_STAGE = """
                 logging.warning(f"no chunks: {exc}")
                 n = 0
             fold_dir = Path(out_dir) / f"dock_{dock_index}"
-            fg_metrics.LOG_FORMAT
+            aeh_worker.LOG_FORMAT
             return [
                 _materialize_dock(c, cage_designer_path, flip, relax, _radius_window("a"))
                 for c in scan_docking(chunks, math.pi * scale, n, fold_dir, opts)

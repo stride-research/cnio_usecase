@@ -16,6 +16,7 @@ async def design(handle, docked_oligomers, dock_files, geometries, selected_indi
     resource = "cpu" if config.get("mpnn_force_cpu") else "gpu"
 
     @handle.worker(name="design_interface", resource=resource,
+                   key=lambda dock_index, dock_file, geometry: (f"dock{dock_index}", 0),
                 description="ProteinMPNN sequence design for one dock's interface")
     async def task_design(dock_index: int, dock_file: str, geometry: dict):
         import pickle

@@ -13,7 +13,7 @@ import logging
 async def select(handle, dock_files, geometries):
     config, out_dir = handle.config, handle.out_dir
 
-    @handle.worker(name="select_top_docks",
+    @handle.worker(name="select_top_docks", key=handle.once,
                    description="Rank and filter docks; pure sort/filter over the dock files")
     async def task_select(dock_files: list[str], geometries: list[dict]):
         import pickle

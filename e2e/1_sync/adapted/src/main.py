@@ -25,9 +25,8 @@ WHY THE FUNNEL IS BUILT FROM FILES, NOT FROM A RETURN VALUE: the pipeline
 wiring (`pipeline.py`) returns nothing. A typed "run result" dataclass
 was tried and dropped -- it is a contract between her wiring and this file,
 and its "one value per stage" shape stops being true the moment a stage fans
-out per candidate. Reading `compute_stats.json` and `history.jsonl` instead is
-already the pattern for `scored` below, and it is exactly what
-`metrics/collect.py` does without importing CageFlow at all.
+out per candidate. Reading `history.jsonl` and the run's AEH events (rebuilt into tasks)
+instead is the pattern for the funnel below, and it needs no CageFlow import at all.
 """
 
 from __future__ import annotations
@@ -48,14 +47,17 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackendV1
 
+import aeh.contract.ids
+import aeh.handle.handle
+import aeh.handle.worker
 import aeh.observe.events.emitter
+import aeh.observe.events.reader
 import aeh.observe.events.sink
 import aeh.observe.notify.discord
 import aeh.observe.run.manifest
 import aeh.observe.sources.asyncflow
-
-import flowgentic.metrics as fg_metrics
-from flowgentic.handle import PipelineHandle
+import aeh.observe.state.rebuild
+import aeh.observe.state.task
 
 # main.py lives at src/main.py -- .parent.parent, not .parent, to land on the
 # track root, matching run_sbatch.sh's $FG_DIR. Confirmed broken the hard way
@@ -139,11 +141,41 @@ def resolve_prescore_chunks(config: dict) -> int:
     return chunks
 
 
-def _funnel(out_dir: Path, stats: list[dict]) -> dict:
-    """The Discord summary, read from her documented output files, not from a
-    return value. Same field names/shape `metrics/collect.py` already reads
-    out of `history.jsonl` (one record per (dock, stage-outcome), last status
-    per dock-index wins).
+def rebuild_run_tasks(
+    events_dir: Path,
+) -> dict[aeh.contract.ids.TaskId, aeh.observe.state.task.Task]:
+    """Rebuild every task of this run from the event files in ``events_dir``.
+
+    A broken lifecycle or unreadable events do not fail the run, whose science is done by now:
+    they are logged as errors and the result is empty.
+
+    Args:
+        events_dir: The run's ``events`` directory: the parent's file and one per worker process.
+
+    Returns:
+        The tasks by id; empty if the events could not be rebuilt.
+    """
+    events = []
+    for path in sorted(events_dir.glob("*.jsonl")):
+        result = aeh.observe.events.reader.read_events(path)
+        if result.incomplete or result.bad_lines:
+            logging.warning(f"[aeh] {path.name}: incomplete={result.incomplete}, "
+                            f"unparsable lines={result.bad_lines}")
+        events += result.events
+    try:
+        tasks = aeh.observe.state.rebuild.rebuild_tasks(events)
+    except (aeh.observe.state.task.IllegalTransition, ValueError) as err:
+        logging.error(f"[aeh] could not rebuild tasks from {len(events)} events: {err}")
+        return {}
+    logging.info(f"[aeh] rebuilt {len(tasks)} tasks from {len(events)} events")
+    return tasks
+
+
+def _funnel(out_dir: Path, tasks: dict) -> dict:
+    """The Discord summary, read from her documented output files and the rebuilt
+    tasks, not from a return value. Same field names/shape `metrics/collect.py`
+    already reads out of `history.jsonl` (one record per (dock, stage-outcome),
+    last status per dock-index wins).
     """
     history_path = out_dir / "history.jsonl"
     records = ([json.loads(line) for line in history_path.read_text().splitlines() if line.strip()]
@@ -159,14 +191,14 @@ def _funnel(out_dir: Path, stats: list[dict]) -> dict:
         n_folded_by_dock[idx] = (rec.get("design") or {}).get("n_folded", n_folded_by_dock.get(idx, 0))
 
     selected_statuses = {"designed", "design_failed", "rosetta_scored", "folded"}
-    rosetta_row = next((r for r in stats if r["stage"] == "score_with_rosetta"), None)
+    n_rosetta = sum(1 for t in tasks.values() if t.stage == "score_with_rosetta")
 
     return {
         "docks": len(last_status),
         "selected": sum(1 for s in last_status.values() if s in selected_statuses),
         "designed": sum(1 for s in last_status.values()
                         if s in {"designed", "rosetta_scored", "folded"}),
-        "scored": rosetta_row["n_tasks"] if rosetta_row else 0,
+        "scored": n_rosetta,
         "folded": sum(n_folded_by_dock.values()),
         # "exported" is not in history.jsonl (export_af3_jobs writes no history
         # record of its own) -- main() fills it in from qualifying_sequences.csv
@@ -224,9 +256,9 @@ async def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     log_path = out_dir / "cageflow.log"
-    logging.basicConfig(level=logging.INFO, format=fg_metrics.LOG_FORMAT,
+    logging.basicConfig(level=logging.INFO, format=aeh.handle.worker.LOG_FORMAT,
                         handlers=[logging.StreamHandler()])
-    fg_metrics.attach_log_file(log_path)
+    aeh.handle.worker.attach_log_file(log_path)
 
     sys.path.insert(0, config["cageflow_dir"])
     sys.path.insert(0, config["cage_designer_path"])
@@ -242,11 +274,6 @@ async def main():
     config.setdefault("cross_clash_dist", 3.0)
     resolve_prescore_chunks(config)
 
-    metrics_dir = out_dir / "metrics"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-    for stale in metrics_dir.glob("*.jsonl"):
-        stale.unlink()
-
     write_run_manifest(out_dir, config)
 
     job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
@@ -258,17 +285,18 @@ async def main():
     # Again: Dragon's bring-up above calls basicConfig(force=...) and drops
     # handlers it did not install, so without this cageflow.log holds only the
     # few lines written before this point (job 24196).
-    fg_metrics.attach_log_file(log_path)
+    aeh.handle.worker.attach_log_file(log_path)
 
     # AsyncFlow's telemetry is the only place that knows when a task became ready, was queued,
     # submitted and started on the backend, and it also carries node and GPU utilization samples.
-    # The bridge writes all of it as AEH events to events/asyncflow.jsonl.
+    # The bridge writes all of it as AEH events, through the same Emitter as the Handle.
     events_dir = out_dir / "events"
     events_dir.mkdir(parents=True, exist_ok=True)
     for stale in events_dir.glob("*.jsonl"):
         stale.unlink()
     # One file per process, named so that pids from different nodes cannot collide. Every writer
-    # in this process (today only the AsyncFlow bridge) goes through one Emitter and one counter.
+    # in this process (the AsyncFlow bridge and the Handle) goes through one Emitter and one
+    # counter. Each worker process writes its own worker-<host>-<pid>.jsonl in the same directory.
     events_sink = aeh.observe.events.sink.JsonlSink(
         events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl"
     )
@@ -278,9 +306,10 @@ async def main():
         flow, bridge, resource_poll_interval=config.get("telemetry_poll_s", 30.0)
     )
 
-    handle = PipelineHandle(
+    handle = aeh.handle.handle.Handle(
         flow, config, out_dir,
-        metrics_dir=metrics_dir,
+        emitter=emitter,
+        events_dir=events_dir,
         sys_paths=(config["cageflow_dir"], config["cage_designer_path"]),
         log_path=log_path,
     )
@@ -304,11 +333,10 @@ async def main():
         table.to_csv(out_dir / "qualifying_sequences.csv", index=False)
         CageFlow.style_sequence_table(table).to_html(out_dir / "qualifying_sequences.html")
 
-        stats = fg_metrics.compute_stats(metrics_dir)
-        (out_dir / "compute_stats.json").write_text(json.dumps(stats, indent=2))
+        tasks = rebuild_run_tasks(events_dir)
 
         n_qualifying = max(0, len(table.index))
-        funnel = _funnel(out_dir, stats)
+        funnel = _funnel(out_dir, tasks)
         funnel["exported"] = n_qualifying
 
         aeh.observe.notify.discord.run_finished(
