@@ -141,6 +141,24 @@ def resolve_prescore_chunks(config: dict) -> int:
     return chunks
 
 
+def resolve_observe(config: dict) -> bool:
+    """Read ``config["observe"]``: False turns AEH observation off, for the overhead pilot only.
+
+    Args:
+        config: The loaded config. Normal runs leave the key out and always observe.
+
+    Returns:
+        Whether to observe.
+
+    Raises:
+        ValueError: If the value is not a boolean.
+    """
+    observe = config.get("observe", True)
+    if not isinstance(observe, bool):
+        raise ValueError(f"observe must be true or false, got {observe!r}")
+    return observe
+
+
 # ------------------------------------------------------------------------------ run record ---
 def write_run_manifest(out_dir: Path, config: dict) -> None:
     """Write ``manifest.json`` describing this run next to its results.
@@ -199,11 +217,11 @@ def rebuild_run_tasks(events_dir: Path) -> dict[TaskId, Task]:
     return tasks
 
 
-def _funnel(out_dir: Path, tasks: dict[TaskId, Task]) -> dict:
+def _funnel(out_dir: Path, tasks: dict[TaskId, Task] | None) -> dict:
     """The Discord summary, from her documented output files and the rebuilt tasks.
 
     ``history.jsonl`` has one record per (dock, stage-outcome); the last status per dock index
-    wins.
+    wins. With ``tasks`` None (observation off, so no events) the ``scored`` count is left out.
     """
     history_path = out_dir / "history.jsonl"
     records = ([json.loads(line) for line in history_path.read_text().splitlines() if line.strip()]
@@ -219,18 +237,18 @@ def _funnel(out_dir: Path, tasks: dict[TaskId, Task]) -> dict:
         n_folded_by_dock[idx] = (rec.get("design") or {}).get("n_folded", n_folded_by_dock.get(idx, 0))
 
     selected_statuses = {"designed", "design_failed", "rosetta_scored", "folded"}
-    n_rosetta = sum(1 for t in tasks.values() if t.stage == "score_with_rosetta")
-
-    return {
+    funnel = {
         "docks": len(last_status),
         "selected": sum(1 for s in last_status.values() if s in selected_statuses),
         "designed": sum(1 for s in last_status.values()
                         if s in {"designed", "rosetta_scored", "folded"}),
-        "scored": n_rosetta,
-        "folded": sum(n_folded_by_dock.values()),
-        # "exported" is not in history.jsonl (export_af3_jobs writes no record of its own);
-        # main() fills it in from qualifying_sequences.csv.
     }
+    if tasks is not None:
+        funnel["scored"] = sum(1 for t in tasks.values() if t.stage == "score_with_rosetta")
+    funnel["folded"] = sum(n_folded_by_dock.values())
+    # "exported" is not in history.jsonl (export_af3_jobs writes no record of its own);
+    # main() fills it in from qualifying_sequences.csv.
+    return funnel
 
 
 # ------------------------------------------------------------------------------------- main ---
@@ -255,6 +273,10 @@ async def main():
     config.setdefault("cross_contact_dist", CageFlow.DEFAULT_CROSS_CONTACT_DIST)
     config.setdefault("cross_clash_dist", 3.0)
     resolve_prescore_chunks(config)
+    observe = resolve_observe(config)
+    if not observe:
+        logging.warning("[aeh] observation is OFF (config observe=false): overhead pilot run, "
+                        "no events, no AsyncFlow telemetry")
 
     # 3. Run record and start notification.
     write_run_manifest(out_dir, config)
@@ -272,16 +294,21 @@ async def main():
     #    The AsyncFlow bridge and the Handle share one Emitter, so one counter numbers all of this
     #    process's events. The bridge also carries AsyncFlow's ready/queued/submitted/started
     #    points and the node and GPU samples.
+    #    With observe off nothing is created or attached: no directory, no sink, no telemetry.
     events_dir = out_dir / "events"
-    events_dir.mkdir(parents=True, exist_ok=True)
-    for stale in events_dir.glob("*.jsonl"):
-        stale.unlink()
-    events_sink = JsonlSink(events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl")
-    emitter = Emitter(job_id, events_sink.write)
-    telemetry = await attach_telemetry(
-        flow, AsyncFlowBridge(emitter),
-        resource_poll_interval=config.get("telemetry_poll_s", 30.0),
-    )
+    events_sink = None
+    telemetry = None
+    if observe:
+        events_dir.mkdir(parents=True, exist_ok=True)
+        for stale in events_dir.glob("*.jsonl"):
+            stale.unlink()
+        events_sink = JsonlSink(events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl")
+    emitter = Emitter(job_id, events_sink.write if events_sink else (lambda event: None))
+    if observe:
+        telemetry = await attach_telemetry(
+            flow, AsyncFlowBridge(emitter),
+            resource_poll_interval=config.get("telemetry_poll_s", 30.0),
+        )
 
     handle = Handle(
         flow, config, out_dir,
@@ -289,6 +316,7 @@ async def main():
         events_dir=events_dir,
         sys_paths=(config["cageflow_dir"], config["cage_designer_path"]),
         log_path=log_path,
+        observe=observe,
     )
 
     # The pipeline shape lives in pipeline.py: not in stages/ (science only), and not here.
@@ -303,7 +331,7 @@ async def main():
         table.to_csv(out_dir / "qualifying_sequences.csv", index=False)
         CageFlow.style_sequence_table(table).to_html(out_dir / "qualifying_sequences.html")
 
-        tasks = rebuild_run_tasks(events_dir)
+        tasks = rebuild_run_tasks(events_dir) if observe else None
         funnel = _funnel(out_dir, tasks)
         funnel["exported"] = max(0, len(table.index))
 
@@ -315,9 +343,11 @@ async def main():
     finally:
         # Telemetry first (see "Shutdown" in the module docstring). Stopping it emits
         # SessionEnded, so the sink closes last.
-        await telemetry.stop()
+        if telemetry is not None:
+            await telemetry.stop()
         await flow.shutdown()
-        events_sink.close()
+        if events_sink is not None:
+            events_sink.close()
 
 
 if __name__ == "__main__":
