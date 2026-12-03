@@ -56,6 +56,7 @@ from aeh.handle.handle import Handle
 from aeh.handle.worker import LOG_FORMAT, attach_log_file
 from aeh.observe.events.emitter import Emitter
 from aeh.observe.events.reader import read_events
+from aeh.observe.events.schema import Outcome, RunEvent, Source
 from aeh.observe.events.sink import JsonlSink
 from aeh.observe.notify import discord
 from aeh.observe.run.manifest import (
@@ -69,6 +70,7 @@ from aeh.observe.sources.asyncflow import AsyncFlowBridge
 from aeh.observe.sources.asyncflow import attach as attach_telemetry
 from aeh.observe.state.rebuild import rebuild_tasks
 from aeh.observe.state.task import IllegalTransition, Task
+from aeh.observe.timing.clock import stamp
 
 # main.py lives at src/main.py, so .parent.parent is the track root (run_sbatch.sh's $FG_DIR).
 HERE = Path(__file__).resolve().parent.parent
@@ -251,6 +253,19 @@ def _funnel(out_dir: Path, tasks: dict[TaskId, Task] | None) -> dict:
     return funnel
 
 
+def emit_run_event(emitter: Emitter, observe: bool, etype: RunEvent, **attrs: str) -> None:
+    """Write ``run_started`` or ``run_ended`` as the driver. Nothing when observation is off.
+
+    Args:
+        emitter: This process's emitter.
+        observe: Whether observation is on.
+        etype: ``run_started`` or ``run_ended``.
+        **attrs: Details; ``outcome`` for ``run_ended``.
+    """
+    if observe:
+        emitter.emit(event_type=etype, source=Source.DRIVER, stamp=stamp(), attrs=dict(attrs))
+
+
 # ------------------------------------------------------------------------------------- main ---
 async def main():
     mp.set_start_method("dragon")
@@ -264,7 +279,28 @@ async def main():
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, handlers=[logging.StreamHandler()])
     attach_log_file(log_path)
 
-    # 2. CageFlow on sys.path, and the defaults it owns, resolved here (see the module docstring).
+    # 2. Observation starts here, so the run's wall time includes the setup below. One file per
+    #    process, named so pids from different nodes cannot collide: this process writes
+    #    <host>-<pid>.jsonl, each worker process writes worker-<host>-<pid>.jsonl. The AsyncFlow
+    #    bridge, the Handle and this driver share one Emitter, so one counter numbers all of this
+    #    process's events. With observe off nothing is created or attached: no directory, no sink,
+    #    no telemetry, no events.
+    observe = resolve_observe(config)
+    if not observe:
+        logging.warning("[aeh] observation is OFF (config observe=false): overhead pilot run, "
+                        "no events, no AsyncFlow telemetry")
+    job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
+    events_dir = out_dir / "events"
+    events_sink = None
+    if observe:
+        events_dir.mkdir(parents=True, exist_ok=True)
+        for stale in events_dir.glob("*.jsonl"):
+            stale.unlink()
+        events_sink = JsonlSink(events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl")
+    emitter = Emitter(job_id, events_sink.write if events_sink else (lambda event: None))
+    emit_run_event(emitter, observe, RunEvent.RUN_STARTED)
+
+    # 3. CageFlow on sys.path, and the defaults it owns, resolved here (see the module docstring).
     sys.path.insert(0, config["cageflow_dir"])
     sys.path.insert(0, config["cage_designer_path"])
     import CageFlow
@@ -273,37 +309,20 @@ async def main():
     config.setdefault("cross_contact_dist", CageFlow.DEFAULT_CROSS_CONTACT_DIST)
     config.setdefault("cross_clash_dist", 3.0)
     resolve_prescore_chunks(config)
-    observe = resolve_observe(config)
-    if not observe:
-        logging.warning("[aeh] observation is OFF (config observe=false): overhead pilot run, "
-                        "no events, no AsyncFlow telemetry")
 
-    # 3. Run record and start notification.
+    # 4. Run record and start notification.
     write_run_manifest(out_dir, config)
-    job_id = os.environ.get("CAGEFLOW_RUN_ID", os.environ.get("SLURM_JOB_ID", "local"))
     t0 = time.monotonic()
     discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
 
-    # 4. Engine. Re-attach the log file now that Dragon has started (job 24196).
+    # 5. Engine. Re-attach the log file now that Dragon has started (job 24196).
     backend = await DragonExecutionBackendV1()
     flow = await WorkflowEngine.create(backend=backend)
     attach_log_file(log_path)
 
-    # 5. Observation. One file per process, named so pids from different nodes cannot collide:
-    #    this process writes <host>-<pid>.jsonl, each worker process writes worker-<host>-<pid>.jsonl.
-    #    The AsyncFlow bridge and the Handle share one Emitter, so one counter numbers all of this
-    #    process's events. The bridge also carries AsyncFlow's ready/queued/submitted/started
-    #    points and the node and GPU samples.
-    #    With observe off nothing is created or attached: no directory, no sink, no telemetry.
-    events_dir = out_dir / "events"
-    events_sink = None
+    # 6. AsyncFlow telemetry carries ready/queued/submitted/started points and the node and GPU
+    #    samples; the Handle writes the tasks' own events.
     telemetry = None
-    if observe:
-        events_dir.mkdir(parents=True, exist_ok=True)
-        for stale in events_dir.glob("*.jsonl"):
-            stale.unlink()
-        events_sink = JsonlSink(events_dir / f"{socket.gethostname()}-{os.getpid()}.jsonl")
-    emitter = Emitter(job_id, events_sink.write if events_sink else (lambda event: None))
     if observe:
         telemetry = await attach_telemetry(
             flow, AsyncFlowBridge(emitter),
@@ -322,8 +341,11 @@ async def main():
     # The pipeline shape lives in pipeline.py: not in stages/ (science only), and not here.
     from pipeline import cageflow
 
-    # 6. Run, wrap up, and always shut down. A crash anywhere in here posts a notification and
+    # 7. Run, wrap up, and always shut down. A crash anywhere in here posts a notification and
     #    re-raises, so Slurm still sees the nonzero exit and sbatch.err the full traceback.
+    #    run_ended is written before the shutdown, which the run's wall time does not include. A
+    #    crash before this point leaves run_started without run_ended, which reads as incomplete.
+    outcome = Outcome.FAILED
     try:
         await cageflow(handle)
 
@@ -334,13 +356,18 @@ async def main():
         tasks = rebuild_run_tasks(events_dir) if observe else None
         funnel = _funnel(out_dir, tasks)
         funnel["exported"] = max(0, len(table.index))
+        outcome = Outcome.COMPLETED
 
         discord.run_finished(
             job_id=job_id, wall_s=time.monotonic() - t0, funnel=funnel, out_dir=out_dir)
+    except asyncio.CancelledError:
+        outcome = Outcome.CANCELLED
+        raise
     except Exception as exc:
         discord.run_failed(job_id=job_id, error=f"{type(exc).__name__}: {exc}", out_dir=out_dir)
         raise
     finally:
+        emit_run_event(emitter, observe, RunEvent.RUN_ENDED, outcome=outcome.value)
         # Telemetry first (see "Shutdown" in the module docstring). Stopping it emits
         # SessionEnded, so the sink closes last.
         if telemetry is not None:
