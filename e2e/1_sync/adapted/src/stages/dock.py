@@ -48,7 +48,7 @@ async def dock(handle):
 
     if not config.get("scaffold_pdb_b"):
         # ================================================================== dock: setup + scan ===
-        @handle.worker(name="dock_setup", key=handle.once,
+        @handle.worker(stage="dock", sub_stage="dock_setup", key=handle.once,
                  description="One-component dock setup: prepare scaffold, scan_docking")
         async def task_dock_setup():
             import CageFlow as _cf
@@ -136,7 +136,7 @@ async def dock(handle):
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
             # chunk_index names the task (t-prescore-all-<chunk_index>); the body ignores it.
-            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
+            @handle.worker(stage="dock", sub_stage="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
                      description="Steric prescore for one chunk of candidate poses")
             async def task_prescore_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions
@@ -160,7 +160,7 @@ async def dock(handle):
             solutions = [solutions[i] for i in keep]
 
         # ==================================================================== dock: materialize ===
-        @handle.worker(name="dock_oligomer", key=handle.once,
+        @handle.worker(stage="dock", sub_stage="dock_oligomer", key=handle.once,
                  description="Materialize every kept pose into a full docked oligomer")
         async def task_materialize():
             from CageFlow import _materialize_dock
@@ -180,7 +180,7 @@ async def dock(handle):
         # (geometry's cross_* branch, Rosetta's _2c scorer, fold's two-component skip)
         # already existed and was unreachable dead code until this branch; nothing past
         # this point needed to change to support it.
-        @handle.worker(name="dock_setup", key=handle.once,
+        @handle.worker(stage="dock", sub_stage="dock_setup", key=handle.once,
                  description="Two-component dock setup: prepare both scaffolds, self-placement scan")
         async def task_dock_setup_2c():
             import CageFlow as _cf
@@ -347,7 +347,7 @@ async def dock(handle):
               f"{len(pre_a) * len(pre_b)} candidate pairs over {len(chunks_a)} chunk(s)")
 
         # chunk_index names the task (t-dock_two_component_pair_search-all-<chunk_index>).
-        @handle.worker(name="dock_two_component_pair_search",
+        @handle.worker(stage="dock", sub_stage="dock_two_component_pair_search",
                  key=lambda chunk_index, chunk_a, grid_size: ("all", chunk_index),
                  description="Cross-contact pair search for one chunk of component-A candidates")
         async def task_scan_2c_chunk(chunk_index: int, chunk_a: list, grid_size: int):
@@ -385,7 +385,7 @@ async def dock(handle):
             chunk_size = math.ceil(len(solutions) / n_prescore_chunks)
             chunks = [solutions[i:i + chunk_size] for i in range(0, len(solutions), chunk_size)]
 
-            @handle.worker(name="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
+            @handle.worker(stage="dock", sub_stage="prescore", key=lambda chunk_index, chunk: ("all", chunk_index),
                      description="Steric prescore for one chunk of two-component candidate poses")
             async def task_prescore_2c_chunk(chunk_index, chunk):
                 from CageFlow import prescore_solutions_2c
@@ -408,7 +408,7 @@ async def dock(handle):
                   f"({n_ok} sterically admissible); materializing {len(keep)}")
             solutions = [solutions[i] for i in keep]
 
-        @handle.worker(name="dock_oligomer", key=handle.once,
+        @handle.worker(stage="dock", sub_stage="dock_oligomer", key=handle.once,
                  description="Materialize every kept pose into a full two-component docked oligomer")
         async def task_materialize_2c():
             from CageFlow import _materialize_dock_2c

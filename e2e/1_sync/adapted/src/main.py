@@ -246,7 +246,7 @@ def _funnel(out_dir: Path, tasks: dict[TaskId, Task] | None) -> dict:
                         if s in {"designed", "rosetta_scored", "folded"}),
     }
     if tasks is not None:
-        funnel["scored"] = sum(1 for t in tasks.values() if t.stage == "score_with_rosetta")
+        funnel["scored"] = sum(1 for t in tasks.values() if t.sub_stage == "score_with_rosetta")
     funnel["folded"] = sum(n_folded_by_dock.values())
     # "exported" is not in history.jsonl (export_af3_jobs writes no record of its own);
     # main() fills it in from qualifying_sequences.csv.

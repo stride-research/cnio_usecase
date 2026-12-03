@@ -52,12 +52,15 @@ every stage receives it, so there is no `flowgentic` dependency any more. Each w
 with a required `key` that names its task from the call's data, never from the call order:
 
 ```python
-@handle.worker(name="fold_oligomer", resource="gpu",
+@handle.worker(stage="fold", sub_stage="fold_oligomer", resource="gpu",
                key=lambda dock_index, list_index, pre: (f"dock{dock_index}", list_index))
 async def task_fold(dock_index, list_index, pre): ...      # task t-fold_oligomer-dock1-3
 
-@handle.worker(name="export_af3_jobs", key=handle.once)    # a worker called once per run
+@handle.worker(stage="export", sub_stage="export_af3_jobs", key=handle.once)   # called once per run
 ```
+
+`stage` is the pipeline stage (`dock`), and `sub_stage` is the worker's name (`prescore`), which is
+what task ids carry. A stage with one worker may repeat its name (`score_designs`).
 
 A run writes `events/` (the parent's file and one `worker-<host>-<pid>.jsonl` per worker process).
 `aeh.observe.state.rebuild.rebuild_tasks` turns them into tasks and attempts. `compute_stats.json`

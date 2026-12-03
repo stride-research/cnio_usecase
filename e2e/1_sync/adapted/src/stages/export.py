@@ -11,7 +11,7 @@ import logging
 async def export(handle, dock_files, designed_oligomers, rosetta_scores):
     config, out_dir = handle.config, handle.out_dir
 
-    @handle.worker(name="export_af3_jobs", key=handle.once,
+    @handle.worker(stage="export", sub_stage="export_af3_jobs", key=handle.once,
                    description="Write the AF3 job manifest")
     async def task_export_af3(dock_files: list[str]):
         import pickle

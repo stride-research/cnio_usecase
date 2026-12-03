@@ -106,7 +106,7 @@ async def rosetta(handle, docked_oligomers, dock_files, geometries, designed_oli
           f"(of {n_designed} total designed"
           f"{f'; {len(duplicate_of)} duplicate(s) reused, not rescored' if duplicate_of else ''})")
 
-    @handle.worker(name="score_with_rosetta",
+    @handle.worker(stage="rosetta", sub_stage="score_with_rosetta",
              key=lambda dock_index, list_index, dock_file, seq, pre: (f"dock{dock_index}", list_index),
              description="Rosetta interface scoring for one cleared-cutoff sequence")
     async def task_rosetta(dock_index: int, list_index: int, dock_file: str, seq: str,

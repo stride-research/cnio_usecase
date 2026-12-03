@@ -9,7 +9,7 @@ from __future__ import annotations
 async def score_designs(handle, dock_files, geometries, designed_oligomers):
     config, out_dir = handle.config, handle.out_dir
 
-    @handle.worker(name="score_designs", key=handle.once,
+    @handle.worker(stage="score_designs", sub_stage="score_designs", key=handle.once,
                    description="Per-dock design summary/ranking")
     async def task_score_designs(dock_files: list[str], geometries: list[dict]):
         import pickle
