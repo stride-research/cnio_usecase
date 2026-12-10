@@ -211,9 +211,16 @@ capture_slurm() {
 cost_profile() {
     python3 -m aeh.observe.measures.run.cost "$OUT_DIR" || true
 }
+# The run's report (AEH): $OUT_DIR/report.html and report.json, every section from slurm/, events/
+# and the manifest. After the cost profile. The page loads its chart library from a CDN when
+# opened, so nothing extra is installed here. Never fails the job.
+run_report() {
+    python3 -m aeh.observe.report "$OUT_DIR" || true
+}
 on_exit() {
     capture_slurm end
     cost_profile
+    run_report
     cleanup_shm
 }
 trap on_exit EXIT
