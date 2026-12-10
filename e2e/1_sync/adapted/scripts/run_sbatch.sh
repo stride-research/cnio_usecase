@@ -198,8 +198,8 @@ cleanup_shm() {
 }
 
 # What Slurm allocated and bills for this job (AEH T22): Slurm's own text, written raw under
-# $OUT_DIR/slurm/ and parsed later by aeh.observe.run.slurm.read_allocation. "start" records the
-# job, node, partition and config before the run; "end" records the script's exit time, the end of
+# $OUT_DIR/slurm/ and parsed later by the analysis (AEH T25). "start" records the job, node,
+# partition and SLURM_* variables before the run; "end" records the script's exit time, the end of
 # the provisioning window (scontrol's EndTime is the time limit, not the end). The capture never
 # fails the job: anything it cannot record goes to slurm/errors.txt. `|| true` also covers aeh
 # itself failing to import.
