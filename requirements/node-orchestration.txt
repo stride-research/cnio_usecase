@@ -21,7 +21,7 @@ cryptography==50.0.2
 dragonhpc==0.14.0
 Flask==3.1.3
 Flask-JWT-Extended==4.7.4
-aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@655169ada8c66eb3be81800a8eb2c36d22c21909
+aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@fe2b78cecd06ab918837a15b348d1ef0fb212d5f
 gunicorn==26.2.0
 idna==3.20
 invoke==3.0.3

@@ -217,10 +217,23 @@ cost_profile() {
 run_report() {
     python3 -m aeh.observe.report "$OUT_DIR" || true
 }
+# Post report.html (about 44 KB) to Discord. The webhook comes from the same .env main.py reads
+# (FLOWGENTIC_ENV_FILE; /dev/null in CI, so CI posts nothing unless its caller names a file). A
+# subshell keeps the variable out of the rest of this script. Never fails the job.
+send_report() {
+    (
+        set -a
+        if [ -r "$FLOWGENTIC_ENV_FILE" ]; then . "$FLOWGENTIC_ENV_FILE"; fi
+        set +a
+        python3 -m aeh.observe.notify.discord file "$OUT_DIR/report.html" \
+            "Report for job ${SLURM_JOB_ID:-local} ($(basename "$OUT_DIR"))"
+    ) || true
+}
 on_exit() {
     capture_slurm end
     cost_profile
     run_report
+    send_report
     cleanup_shm
 }
 trap on_exit EXIT
