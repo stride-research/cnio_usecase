@@ -225,8 +225,13 @@ send_report() {
         set -a
         if [ -r "$FLOWGENTIC_ENV_FILE" ]; then . "$FLOWGENTIC_ENV_FILE"; fi
         set +a
-        python3 -m aeh.observe.notify.discord file "$OUT_DIR/report.html" \
-            "Report for job ${SLURM_JOB_ID:-local} ($(basename "$OUT_DIR"))"
+        msg="**Execution report, job ${SLURM_JOB_ID:-local}** (run $(basename "$OUT_DIR"))"
+        msg+=$'\n'"Download report.html and open it in a browser (it needs internet to draw the"
+        msg+=" charts; hover and zoom work). One page per run, from AEH: summary, environment and"
+        msg+=" configuration, cost (CPU and GPU allocated, used, idle), cost by stage, a timeline of"
+        msg+=" every task, concurrency, GPU per task (held vs busy), stages, attempts, data quality."
+        msg+=$'\n'"Same numbers as data: report.json in $OUT_DIR on the cluster."
+        python3 -m aeh.observe.notify.discord file "$OUT_DIR/report.html" "$msg"
     ) || true
 }
 on_exit() {
