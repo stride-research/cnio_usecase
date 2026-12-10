@@ -196,8 +196,23 @@ cleanup_shm() {
     find "$FG_DIR" -maxdepth 1 -type f -name 'ddict_orc_*' -newer "$START_MARK" -delete 2>/dev/null || true
     rm -f "$START_MARK"
 }
-trap cleanup_shm EXIT
 
+# What Slurm allocated and bills for this job (AEH T22): Slurm's own text, written raw under
+# $OUT_DIR/slurm/ and parsed later by aeh.observe.run.slurm.read_allocation. "start" records the
+# job, node, partition and config before the run; "end" records the script's exit time, the end of
+# the provisioning window (scontrol's EndTime is the time limit, not the end). The capture never
+# fails the job: anything it cannot record goes to slurm/errors.txt. `|| true` also covers aeh
+# itself failing to import.
+capture_slurm() {
+    python3 -m aeh.observe.run.slurm capture "$OUT_DIR" --phase "$1" || true
+}
+on_exit() {
+    capture_slurm end
+    cleanup_shm
+}
+trap on_exit EXIT
+
+capture_slurm start
 START=$(date +%s)
 dragon -s "$FG_DIR/src/main.py" "$CONFIG"
 WALL=$(( $(date +%s) - START ))

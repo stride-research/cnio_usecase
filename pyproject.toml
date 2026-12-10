@@ -21,7 +21,7 @@ dependencies = [
     "python-dotenv>=1.0",
     # The Handle and its worker side, the event schema and writers, task state and the run
     # manifest (main.py and the stages).
-    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@e56be3433d69067685355bceab121c2f34fb6a06",
+    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@a9f36f36f8d963a65b6439958c75753898df99bd",
 ]
 
 [project.optional-dependencies]
