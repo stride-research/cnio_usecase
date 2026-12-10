@@ -206,8 +206,14 @@ cleanup_shm() {
 capture_slurm() {
     python3 -m aeh.observe.run.slurm capture "$OUT_DIR" --phase "$1" || true
 }
+# The run's cost profile (AEH T25): allocated, used and idle CPU and GPU, from slurm/ and events/,
+# written to $OUT_DIR/cost_profile.json. After the end capture, which it reads. Never fails the job.
+cost_profile() {
+    python3 -m aeh.observe.measures.run.cost "$OUT_DIR" || true
+}
 on_exit() {
     capture_slurm end
+    cost_profile
     cleanup_shm
 }
 trap on_exit EXIT

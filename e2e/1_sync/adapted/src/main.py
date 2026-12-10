@@ -55,7 +55,7 @@ from aeh.contract.ids import TaskId
 from aeh.handle.handle import Handle
 from aeh.handle.worker import LOG_FORMAT, attach_log_file
 from aeh.observe.events.emitter import Emitter
-from aeh.observe.events.reader import read_events
+from aeh.observe.events.reader import read_run_events
 from aeh.observe.events.schema import Outcome, RunEvent, Source
 from aeh.observe.events.sink import JsonlSink
 from aeh.observe.notify import discord
@@ -203,13 +203,10 @@ def rebuild_run_tasks(events_dir: Path) -> dict[TaskId, Task]:
     Returns:
         The tasks by id; empty if the events could not be rebuilt.
     """
-    events = []
-    for path in sorted(events_dir.glob("*.jsonl")):
-        result = read_events(path)
-        if result.incomplete or result.bad_lines:
-            logging.warning(f"[aeh] {path.name}: incomplete={result.incomplete}, "
-                            f"unparsable lines={result.bad_lines}")
-        events += result.events
+    run = read_run_events(events_dir)
+    for problem in run.problems:
+        logging.warning(f"[aeh] {problem}")
+    events = run.events
     try:
         tasks = rebuild_tasks(events)
     except (IllegalTransition, ValueError) as err:
