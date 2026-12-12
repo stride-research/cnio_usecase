@@ -143,6 +143,21 @@ def resolve_prescore_chunks(config: dict) -> int:
     return chunks
 
 
+def write_effective_config(out_dir: Path, config: dict) -> None:
+    """Write the configuration the stages actually receive to ``config.used.json``.
+
+    run_sbatch.sh copies the input file there before the run; this replaces it with the effective
+    config: the file's parameters plus the deployment paths added at runtime and every default
+    resolved here (``cross_contact_dist``, ``cross_clash_dist``, ``prescore_chunks``). The input
+    file stays identifiable through ``config_name`` and ``config_sha256`` in the manifest.
+
+    Args:
+        out_dir: The run's results directory.
+        config: The config after every runtime addition and default.
+    """
+    (Path(out_dir) / "config.used.json").write_text(json.dumps(config, indent=2) + "\n")
+
+
 def resolve_observe(config: dict) -> bool:
     """Read ``config["observe"]``: False turns AEH observation off, for the overhead pilot only.
 
@@ -306,6 +321,7 @@ async def main():
     config.setdefault("cross_contact_dist", CageFlow.DEFAULT_CROSS_CONTACT_DIST)
     config.setdefault("cross_clash_dist", 3.0)
     resolve_prescore_chunks(config)
+    write_effective_config(out_dir, config)
 
     # 4. Run record and start notification.
     write_run_manifest(out_dir, config)
