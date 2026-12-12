@@ -225,7 +225,10 @@ send_report() {
         set -a
         if [ -r "$FLOWGENTIC_ENV_FILE" ]; then . "$FLOWGENTIC_ENV_FILE"; fi
         set +a
-        msg="**Execution report, job ${SLURM_JOB_ID:-local}** (run $(basename "$OUT_DIR"))"
+        verdict=$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1]))
+print(r["verdict"] + ": " + r["verdict_detail"])' "$OUT_DIR/report.json" 2>/dev/null || echo "no verdict")
+        msg="**${verdict%%:*}** **Execution report, job ${SLURM_JOB_ID:-local}** (run $(basename "$OUT_DIR"))"
+        msg+=$'\n'"Validation: ${verdict}"
         msg+=$'\n'"Download report.html and open it in a browser (it needs internet to draw the"
         msg+=" charts; hover and zoom work). One page per run, from AEH: summary, environment and"
         msg+=" configuration, cost (CPU and GPU allocated, used, idle), cost by stage, a timeline of"
