@@ -211,37 +211,16 @@ capture_slurm() {
 cost_profile() {
     python3 -m aeh.observe.measures.run.cost "$OUT_DIR" || true
 }
-# The run's report (AEH): $OUT_DIR/report.html and report.json, every section from slurm/, events/
-# and the manifest. After the cost profile. The page loads its chart library from a CDN when
-# opened, so nothing extra is installed here. Never fails the job.
+# The run's report (AEH): report.html and report.json, with its validation verdict, then posted
+# to Discord. The webhook comes from the same .env main.py reads (FLOWGENTIC_ENV_FILE; /dev/null
+# in CI, so CI posts nothing unless its caller names a file). Never fails the job.
 run_report() {
-    python3 -m aeh.observe.report "$OUT_DIR" || true
-}
-# Post report.html (about 44 KB) to Discord. The webhook comes from the same .env main.py reads
-# (FLOWGENTIC_ENV_FILE; /dev/null in CI, so CI posts nothing unless its caller names a file). A
-# subshell keeps the variable out of the rest of this script. Never fails the job.
-send_report() {
-    (
-        set -a
-        if [ -r "$FLOWGENTIC_ENV_FILE" ]; then . "$FLOWGENTIC_ENV_FILE"; fi
-        set +a
-        verdict=$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1]))
-print(r["verdict"] + ": " + r["verdict_detail"])' "$OUT_DIR/report.json" 2>/dev/null || echo "no verdict")
-        msg="**${verdict%%:*}** **Execution report, job ${SLURM_JOB_ID:-local}** (run $(basename "$OUT_DIR"))"
-        msg+=$'\n'"Validation: ${verdict}"
-        msg+=$'\n'"Download report.html and open it in a browser (it needs internet to draw the"
-        msg+=" charts; hover and zoom work). One page per run, from AEH: summary, environment and"
-        msg+=" configuration, cost (CPU and GPU allocated, used, idle), cost by stage, a timeline of"
-        msg+=" every task, concurrency, GPU per task (held vs busy), stages, attempts, data quality."
-        msg+=$'\n'"Same numbers as data: report.json in $OUT_DIR on the cluster."
-        python3 -m aeh.observe.notify.discord file "$OUT_DIR/report.html" "$msg"
-    ) || true
+    python3 -m aeh.observe.report "$OUT_DIR" --discord --env-file "$FLOWGENTIC_ENV_FILE" || true
 }
 on_exit() {
     capture_slurm end
     cost_profile
     run_report
-    send_report
     cleanup_shm
 }
 trap on_exit EXIT
