@@ -1,10 +1,15 @@
 """Submit a campaign: one parameter file, run several times (per configuration and observe value),
 one Slurm job each, at most ``max_parallel`` running at once.
 
-Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase::
-    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json            # submit, wait, compare
-    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run  # print, submit nothing
-    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --no-wait  # submit only
+Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase, with the
+pipeline's venv python (AEH builds the comparison and posts to Discord)::
+    PY=~/.venvs/cnio_usecase/bin/python
+    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json            # submit, wait, compare
+    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run  # print, submit nothing
+    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json --no-wait  # submit only
+
+Each campaign gets a fresh name, the spec's plus six hex characters (``pilot-overhead-3f9a1c``),
+so resubmitting a spec never collides with an earlier campaign.
 
 It submits every run, posts a campaign embed to Discord, then waits for the jobs (polling squeue
 once a minute; it uses no CPU meanwhile) and, when all have ended, writes the comparison and posts
@@ -37,8 +42,8 @@ Everything a campaign makes lives in ``campaigns/<name>/``: ``campaign.json`` (o
 How the limit works: job i is named ``<name>-<i % max_parallel>`` and submitted with
 ``--dependency=singleton``, and Slurm runs at most one job per name at a time.
 
-Stdlib only, like check_science.py, so the login node's python3 runs it; the comparison and the
-Discord posts run in the pipeline's venv, where AEH is installed.
+Planning and submitting need only the stdlib (so the tests run anywhere); the Discord posts and
+the comparison import AEH, which is why it runs with the venv's python.
 """
 
 from __future__ import annotations
@@ -50,6 +55,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # the cnio_usecase checkout
@@ -170,20 +176,6 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> list[str]:
     return [r["job"] for r in rows]
 
 
-def aeh(*args: str) -> None:
-    """Run ``python -m <args>`` in the pipeline's venv, where AEH is installed; never raises.
-
-    campaign.py itself is stdlib only; the comparison and the Discord posts are AEH's, so they run
-    in the same venv as the jobs (``CNIO_VENV``, else ``~/.venvs/cnio_usecase``).
-    """
-    venv = Path(os.environ.get("CNIO_VENV", Path.home() / ".venvs" / "cnio_usecase"))
-    python = venv / "bin" / "python"
-    if not python.exists():
-        print(f"[campaign] no venv python at {python}: skipped python -m {' '.join(args)}")
-        return
-    subprocess.run([str(python), "-m", *args], cwd=ROOT, check=False)
-
-
 def wait_for(jobs: list[str], every_s: int = 60) -> None:
     """Block until none of ``jobs`` is queued or running, printing when the count changes."""
     left = len(jobs)
@@ -208,18 +200,20 @@ def main() -> None:
     )
     args = parser.parse_args()
     spec = load_spec(args.spec)
+    spec["name"] = f"{spec['name']}-{uuid.uuid4().hex[:6]}"  # never taken
     out = ROOT / "campaigns" / spec["name"]
-    if (out / "campaign.json").exists() and not args.dry_run:
-        sys.exit(f"{out}/campaign.json exists: pick a new name, or delete it to resubmit")
     runs = plan(spec)
     print(f"{spec['name']}: {len(runs)} runs, at most {spec['max_parallel']} at once")
     jobs = submit(spec, runs, out, args.dry_run)
     if args.dry_run:
         return
-    env = os.environ.get("FLOWGENTIC_ENV_FILE") or str(ROOT / ".env")
-    first, last = jobs[0], jobs[-1]
-    aeh("aeh.observe.notify.discord", "--env-file", env, "campaign", f"{spec['name']} submitted",
-        f"{len(jobs)} runs (jobs {first} to {last}), at most {spec['max_parallel']} at once")
+    # AEH is imported here, not at the top, so planning and the tests need only the stdlib.
+    from aeh.observe.notify import discord
+    from aeh.observe.reports.campaign.build import build_comparison, headline, write_comparison
+
+    discord.load_env_file(os.environ.get("FLOWGENTIC_ENV_FILE") or ROOT / ".env")
+    discord.campaign(f"{spec['name']} submitted", f"{len(jobs)} runs (jobs {jobs[0]} to "
+                     f"{jobs[-1]}), at most {spec['max_parallel']} at once")
     if args.no_wait:
         return
     print(f"[campaign] waiting for {len(jobs)} runs; Ctrl-C stops waiting, not the jobs")
@@ -227,8 +221,11 @@ def main() -> None:
         wait_for(jobs)
     except KeyboardInterrupt:
         sys.exit(f"stopped waiting. Later: python -m aeh.observe.reports.campaign "
-                 f"{out / 'campaign.json'} --discord --env-file {env}")
-    aeh("aeh.observe.reports.campaign", str(out / "campaign.json"), "--discord", "--env-file", env)
+                 f"{out / 'campaign.json'} --discord --env-file .env")
+    html, _ = write_comparison(out / "campaign.json")
+    print(f"[campaign] wrote {html}")
+    discord.campaign(f"{spec['name']} finished", headline(build_comparison(out / "campaign.json")),
+                     html)
 
 
 if __name__ == "__main__":
