@@ -101,6 +101,8 @@ IGNORED_CONFIG_KEYS = {
     # Configs before becb4f6 still carried them.
     "cageflow_dir", "cage_designer_path", "mpnn_dir", "scaffold_pdb",
     "colabfold_bin", "colabfold_data", "colabfold_python", "out_dir",
+    # Dragon's Batch pool size: how many workers exist, not what they compute.
+    "batch_workers",
 }
 
 

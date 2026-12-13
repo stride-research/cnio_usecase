@@ -51,7 +51,7 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackend
 
-import dragon_affinity_cap  # noqa: F401  (sizes the Batch pool to the job's CPUs; before the backend)
+import dragon_affinity_cap  # sizes the Batch pool (job's CPUs, batch_workers); before the backend
 
 from aeh.contract.ids import TaskId
 from aeh.handle.handle import Handle
@@ -340,6 +340,7 @@ async def main():
     discord.run_started(job_id=job_id, node=socket.gethostname())
 
     # 5. Engine. Re-attach the log file now that Dragon has started (job 24196).
+    dragon_affinity_cap.set_workers(config.get("batch_workers"))  # per run; idle workers busy-wait
     backend = await DragonExecutionBackend()
     flow = await WorkflowEngine.create(backend=backend)
     attach_log_file(log_path)

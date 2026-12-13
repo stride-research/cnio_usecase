@@ -7,6 +7,7 @@
   },
   "max_materialized": 4,
   "prescore_chunks": 8,
+  "batch_workers": 8,
   "observe": true,
   "n_docks": 1,
   "flip": false,
