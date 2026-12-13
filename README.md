@@ -76,8 +76,7 @@ Specs live in `campaigns/specs/` (committed); everything a campaign makes lives 
 `logs/`, `runs/<job>_r0/` and `comparison.html`.
 
     PY=~/.venvs/cnio_usecase/bin/python
-    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run   # print the sbatch calls
-    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json             # submit
+    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
 
 It posts a purple campaign embed to Discord when it submits, and queues one small CPU job (`-p
 cpu`, `--dependency=afterany` on every run) that writes the comparison

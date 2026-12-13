@@ -58,7 +58,7 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
 
     spec = {**campaign.load_spec(SPEC), "max_parallel": 2}  # the spec says 1; test the lanes
-    jobs = campaign.submit(spec, campaign.plan(spec), tmp_path / "out", dry_run=False)
+    jobs = campaign.submit(spec, campaign.plan(spec), tmp_path / "out")
     assert jobs == [str(50001 + i) for i in range(10)]
 
     rows = json.loads((tmp_path / "out" / "campaign.json").read_text())["runs"]
@@ -82,7 +82,7 @@ def test_the_comparison_job_waits_for_every_run_on_a_cpu(
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
 
     spec = {**campaign.load_spec(SPEC), "name": "pilot-overhead-abc123"}
-    job = campaign.submit_comparison(spec, ["50001", "50002"], tmp_path / "out", dry_run=False)
+    job = campaign.submit_comparison(spec, ["50001", "50002"], tmp_path / "out")
 
     call = calls.read_text()
     assert job == "60000"
