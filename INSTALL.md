@@ -18,13 +18,13 @@ unset PYTHONPATH
 - `-c requirements/node-orchestration.txt` installs the versions checked on rust. Plain
   `pip install .` gives the same set today, but several dependencies, numpy among them, are
   not pinned by the packages that need them.
-- Linux x86_64 and Python 3.11 to 3.13 only: dragonhpc 0.14.0 has no sdist, and no wheels
+- Linux x86_64 and Python 3.11 to 3.13 only: dragonhpc 0.14.1 has no sdist, and no wheels
   for other platforms or for Python 3.14.
 - `import dragon` fails on the login node. dragonhpc imports NumPy, and NumPy 2.4 needs an
   x86-64-v2 CPU, which the login node's VM lacks. Check imports on a compute node:
 
   ```bash
-  srun -p cpu -c 1 --mem=2G -t 5 "$VENV/bin/python" -c 'import dragon, flowgentic.handle, radical.asyncflow; from rhapsody.backends import DragonExecutionBackendV1'
+  srun -p cpu -c 1 --mem=2G -t 5 "$VENV/bin/python" -c 'import dragon, aeh.handle.handle, radical.asyncflow; from rhapsody.backends import DragonExecutionBackend'
   ```
 
 ## Science stack

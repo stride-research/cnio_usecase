@@ -11,17 +11,19 @@ requires-python = ">=3.11,<3.14"
 # imports) is not installed from here: see INSTALL.md. requirements/node-orchestration.txt
 # pins everything below and its dependencies.
 dependencies = [
-    "radical.asyncflow==0.5.1",
-    # main.py imports DragonExecutionBackendV1, which RHAPSODY removed in 0.5.0.
-    # The telemetry extra is what AsyncFlow's start_telemetry() needs (opentelemetry); the
-    # cluster venv installs it without deps, because the dragon extra would downgrade dragonhpc.
-    "rhapsody-py[dragon,telemetry]==0.4.0",
+    # The release stack (Matteo's guide, 2026-10-24): main.py runs DragonExecutionBackend, the
+    # Batch pool, capped to the job's CPUs by src/dragon_affinity_cap.py (rhapsody#95).
+    # 0.6.0 counts futures passed as keyword arguments as dependencies (0.5.1 did not).
+    "radical.asyncflow==0.6.0",
+    # The telemetry extra is what AsyncFlow's start_telemetry() needs (opentelemetry). The dragon
+    # extra of 0.6.0 pins dragonhpc 0.14.1.
+    "rhapsody-py[dragon,telemetry]==0.6.0",
     "nvidia-ml-py==13.615.71",
-    "dragonhpc==0.14.0",
+    "dragonhpc==0.14.1",
     "python-dotenv>=1.0",
     # The Handle and its worker side, the event schema and writers, task state and the run
     # manifest (main.py and the stages).
-    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@61328aa201294478a12cb21e3eb8f26513c25d11",
+    "aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@fb46a40f5652bb520e96e9859e9065b28144c6f1",
 ]
 
 [project.optional-dependencies]

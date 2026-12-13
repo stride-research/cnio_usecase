@@ -49,7 +49,9 @@ import dragon  # noqa: F401  (must be imported before mp.set_start_method("drago
 
 from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
-from rhapsody.backends import DragonExecutionBackendV1
+from rhapsody.backends import DragonExecutionBackend
+
+import dragon_affinity_cap  # noqa: F401  (sizes the Batch pool to the job's CPUs; before the backend)
 
 from aeh.contract.ids import TaskId
 from aeh.handle.handle import Handle
@@ -207,7 +209,7 @@ def write_run_manifest(out_dir: Path, config: dict) -> None:
             snapshot=snapshot,
             seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
             request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
-            backend=Backend(name="DragonExecutionBackendV1"),
+            backend=Backend(name="DragonExecutionBackend"),
             cache=CacheState(cache="unknown", warmup=False),  # open question #27
         )
     except (FileNotFoundError, ValueError) as err:
@@ -338,7 +340,7 @@ async def main():
     discord.run_started(job_id=job_id, node=socket.gethostname())
 
     # 5. Engine. Re-attach the log file now that Dragon has started (job 24196).
-    backend = await DragonExecutionBackendV1()
+    backend = await DragonExecutionBackend()
     flow = await WorkflowEngine.create(backend=backend)
     attach_log_file(log_path)
 
