@@ -57,6 +57,7 @@ from pathlib import Path
 from aeh.observe.notify import discord
 
 ROOT = Path(__file__).resolve().parent.parent  # the cnio_usecase checkout
+LOGOS = [ROOT / "assets" / "ie_university.png", ROOT / "assets" / "cnio-stop-cancer.png"]
 
 
 def load_spec(path: Path) -> dict:
@@ -194,7 +195,8 @@ def submit_comparison(spec: dict, jobs: list[str], out: Path) -> str:
     env_file = os.environ.get("FLOWGENTIC_ENV_FILE") or str(ROOT / ".env")
     compare = (
         f"{sys.executable} -m aeh.observe.reports.campaign {out / 'campaign.json'} "
-        f"--discord --env-file {env_file}"
+        f"--discord --env-file {env_file} "
+        + " ".join(f"--logo {logo}" for logo in LOGOS)
     )
     cmd = [
         "sbatch", "--parsable",

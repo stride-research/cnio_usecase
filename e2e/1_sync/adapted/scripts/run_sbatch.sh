@@ -215,8 +215,10 @@ cost_profile() {
 # The run's report (AEH): report.html and report.json, with its validation verdict, then posted
 # to Discord. The webhook comes from the same .env main.py reads (FLOWGENTIC_ENV_FILE; /dev/null
 # in CI, so CI posts nothing unless its caller names a file). Never fails the job.
+LOGOS="$FG_DIR/../../../assets"  # the organizations' logos, top right of every report
 run_report() {
-    python3 -m aeh.observe.reports.individual "$OUT_DIR" --discord --env-file "$FLOWGENTIC_ENV_FILE" || true
+    python3 -m aeh.observe.reports.individual "$OUT_DIR" --discord --env-file "$FLOWGENTIC_ENV_FILE" \
+        --logo "$LOGOS/ie_university.png" --logo "$LOGOS/cnio-stop-cancer.png" || true
 }
 # False only in the overhead pilot's observation-off runs (config "observe": false): they write no
 # events, so there is nothing for the cost profile or the report to read.
