@@ -226,8 +226,11 @@ on_exit() {
 trap on_exit EXIT
 
 capture_slurm start
-START=$(date +%s)
+# Wall time of the pipeline in seconds with nanosecond digits: the overhead pilot compares on and
+# off runs whose difference may be a second or two, so whole seconds are too coarse.
+START_NS=$(date +%s%N)
 dragon -s "$FG_DIR/src/main.py" "$CONFIG"
-WALL=$(( $(date +%s) - START ))
+WALL_NS=$(( $(date +%s%N) - START_NS ))
+WALL=$(printf "%d.%09d" $(( WALL_NS / 1000000000 )) $(( WALL_NS % 1000000000 )))
 echo "wall_s=$WALL"
 echo "$WALL" > "$OUT_DIR/wall_s.txt"
