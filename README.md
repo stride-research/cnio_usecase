@@ -72,14 +72,15 @@ is no longer written, and the old `metrics/` collector (which read it) is delete
 `e2e/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at
 most `max_parallel` at once (each job is named `<name>-<lane>` with `--dependency=singleton`).
 Specs live in `campaigns/specs/` (committed); everything a campaign makes lives in
-`campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `params/`, `logs/`, `runs/<job>_r0/` and
-`comparison.html`.
+`campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `params/`,
+`logs/`, `runs/<job>_r0/` and `comparison.html`.
 
     PY=~/.venvs/cnio_usecase/bin/python
     $PY e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run   # print the sbatch calls
-    tmux new -s pilot "$PY e2e/campaign.py campaigns/specs/pilot-overhead.json"
+    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json             # submit
 
-It posts a purple campaign embed to Discord when it submits, waits for every job, then writes the
-comparison (`python -m aeh.observe.reports.campaign`) and posts it. `--no-wait` only submits.
+It posts a purple campaign embed to Discord when it submits, and queues one small CPU job (`-p
+cpu`, `--dependency=afterany` on every run) that writes the comparison
+(`python -m aeh.observe.reports.campaign`) and posts it. Nothing waits on the login node.
 `observe: [true, false]` adds a copy of the parameter file with `"observe": false` (the overhead
 pilot). Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted first.

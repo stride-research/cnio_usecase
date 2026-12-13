@@ -1,6 +1,9 @@
-"""Tests for campaign.py: the plan's order, the observe-off copy, and what submit records.
+"""Tests for campaign.py: the plan's order, the observe-off copy, what submit records, and the
+comparison job.
 
-A fake ``sbatch`` on PATH prints job ids, so nothing reaches Slurm.
+A fake ``sbatch`` on PATH prints job ids, so nothing reaches Slurm. campaign.py imports AEH, so
+run them where AEH is installed: the cluster venv, or locally
+``uv run --project ../adaptive-execution-harness python -m pytest e2e/tests``.
 """
 
 from __future__ import annotations
@@ -66,3 +69,23 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     assert all(line.split()[0] == str(tmp_path / "out" / "runs") for line in lines)
     names = [line.split()[3] for line in lines]
     assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once
+
+
+def test_the_comparison_job_waits_for_every_run_on_a_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = tmp_path / "calls.txt"
+    fake = tmp_path / "bin" / "sbatch"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho 60000\n')
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+
+    spec = {**campaign.load_spec(SPEC), "name": "pilot-overhead-abc123"}
+    job = campaign.submit_comparison(spec, ["50001", "50002"], tmp_path / "out", dry_run=False)
+
+    call = calls.read_text()
+    assert job == "60000"
+    assert "--dependency=afterany:50001:50002" in call and "-p cpu" in call
+    assert "--export" not in call and "--gres" not in call  # no GPU, no exported variables
+    assert f"{sys.executable} -m aeh.observe.reports.campaign" in call
