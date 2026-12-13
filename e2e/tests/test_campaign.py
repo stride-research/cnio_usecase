@@ -51,7 +51,7 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
 
-    spec = campaign.load_spec(SPEC)
+    spec = {**campaign.load_spec(SPEC), "max_parallel": 2}  # the spec says 1; test the lanes
     campaign.submit(spec, campaign.plan(spec), tmp_path / "out", dry_run=False)
 
     rows = json.loads((tmp_path / "out" / "campaign.json").read_text())["runs"]
