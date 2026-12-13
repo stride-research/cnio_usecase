@@ -1,7 +1,7 @@
 {
   "name": "pilot-overhead",
   "configurations": {"S": "e2e/1_sync/adapted/scripts/run_sbatch.sh"},
-  "config": "e2e/1_sync/adapted/config/config.json",
+  "params": "e2e/1_sync/adapted/config/config.json",
   "repetitions": 5,
   "observe": [true, false],
   "max_parallel": 2

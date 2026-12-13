@@ -1,8 +1,7 @@
-"""Submit a campaign: one config, run several times (per configuration and observe value), one
-Slurm job each, at most ``max_parallel`` running at once.
+"""Submit a campaign: one parameter file, run several times (per configuration and observe value),
+one Slurm job each, at most ``max_parallel`` running at once.
 
-Usage (from the repository root, on the cluster)::
-
+Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase::
     python3 e2e/campaign.py campaigns/specs/pilot-overhead.json            # submit
     python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run  # print, submit nothing
 
@@ -11,15 +10,18 @@ A spec::
     {
       "name": "pilot-overhead",
       "configurations": {"S": "e2e/1_sync/adapted/scripts/run_sbatch.sh"},
-      "config": "e2e/1_sync/adapted/config/config.json",
+      "params": "e2e/1_sync/adapted/config/config.json",
       "repetitions": 5,
       "observe": [true, false],
       "max_parallel": 2
     }
 
-``observe`` and ``max_parallel`` are optional (default ``[true]`` and 1). One config file per
+Two words, two things: a **configuration** is S, A, H, D or G (the proposal's term), mapped to the
+script that launches it; **params** is the pipeline's parameter file (CageFlow's JSON config).
+
+``observe`` and ``max_parallel`` are optional (default ``[true]`` and 1). One parameter file per
 campaign for now; ``plan`` already loops over a list of them, so several input cases later means
-accepting a list in ``config``. Writes
+accepting a list in ``params``. Writes
 ``campaigns/<name>/campaign.json``, one row per run, which ``python -m aeh.observe.compare`` reads.
 
 How the limit works: job i is named ``<name>-<i % max_parallel>`` and submitted with
@@ -50,15 +52,15 @@ def load_spec(path: Path) -> dict:
         The spec, with ``observe`` and ``max_parallel`` set.
 
     Raises:
-        SystemExit: If a required field is missing, or a script or config file does not exist.
+        SystemExit: If a required field is missing, or a script or parameter file does not exist.
     """
     spec = json.loads(path.read_text())
-    missing = {"name", "configurations", "config", "repetitions"} - spec.keys()
+    missing = {"name", "configurations", "params", "repetitions"} - spec.keys()
     if missing:
         raise SystemExit(f"{path}: missing {sorted(missing)}")
     spec.setdefault("observe", [True])
     spec.setdefault("max_parallel", 1)
-    for rel in [*spec["configurations"].values(), spec["config"]]:
+    for rel in [*spec["configurations"].values(), spec["params"]]:
         if not (ROOT / rel).is_file():
             raise SystemExit(f"{path}: {rel} does not exist under {ROOT}")
     return spec
@@ -74,17 +76,17 @@ def plan(spec: dict) -> list[dict]:
         spec: A spec from ``load_spec``.
 
     Returns:
-        One dict per run: configuration, script, config, observe, rep.
+        One dict per run: configuration, script, params, observe, rep.
     """
     runs = []
-    configs = [spec["config"]]  # one input case today; a list here later
-    for rep, config in itertools.product(range(1, spec["repetitions"] + 1), configs):
+    param_files = [spec["params"]]  # one input case today; a list here later
+    for rep, params in itertools.product(range(1, spec["repetitions"] + 1), param_files):
         for letter, observe in itertools.product(spec["configurations"], spec["observe"]):
             runs.append(
                 {
                     "configuration": letter,
                     "script": spec["configurations"][letter],
-                    "config": config,
+                    "params": params,
                     "observe": observe,
                     "rep": rep,
                 }
@@ -92,20 +94,20 @@ def plan(spec: dict) -> list[dict]:
     return runs
 
 
-def config_for(run: dict, out: Path) -> Path:
-    """The config file the run gets: the original, or a copy with ``observe`` false.
+def params_for(run: dict, out: Path) -> Path:
+    """The parameter file the run gets: the original, or a copy with ``observe`` false.
 
     Args:
         run: A row from ``plan``.
-        out: The campaign's directory; copies go in ``out/configs``.
+        out: The campaign's directory; copies go in ``out/params``.
 
     Returns:
         An absolute path.
     """
-    original = ROOT / run["config"]
+    original = ROOT / run["params"]
     if run["observe"]:
         return original
-    copy = out / "configs" / f"{original.stem}.observe-off.json"
+    copy = out / "params" / f"{original.stem}.observe-off.json"
     copy.parent.mkdir(parents=True, exist_ok=True)
     copy.write_text(json.dumps({**json.loads(original.read_text()), "observe": False}, indent=2))
     return copy
@@ -118,7 +120,7 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
         spec: The spec.
         runs: The rows from ``plan``.
         out: The campaign's directory.
-        dry_run: Print the sbatch commands instead of running them.
+        dry_run: Print the sbatch commands instead of running them. [for debugging]
 
     Raises:
         SystemExit: If sbatch fails; the rows submitted so far stay in campaign.json.
@@ -134,8 +136,8 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
             "--dependency=singleton",
             "-o", str(out / "logs" / "%j.out"),
             "-e", str(out / "logs" / "%j.err"),
-            str(script), str(config_for(run, out)),
-        ]  # fmt: skip
+            str(script), str(params_for(run, out)),
+        ]
         if dry_run:
             print(f"cd {track} && {' '.join(cmd)}")
             continue
@@ -145,7 +147,7 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
         job = done.stdout.strip().split(";")[0]
         rows.append({**run, "job": job, "results": str(track / "results" / f"{job}_r0")})
         (out / "campaign.json").write_text(json.dumps({"spec": spec, "runs": rows}, indent=2))
-        print(f"{job}  {run['configuration']}  {run['config']}  observe={run['observe']}  "
+        print(f"{job}  {run['configuration']}  {run['params']}  observe={run['observe']}  "
               f"rep {run['rep']}")
 
 

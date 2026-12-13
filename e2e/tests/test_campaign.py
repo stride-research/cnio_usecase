@@ -29,14 +29,14 @@ def test_the_pilot_alternates_on_and_off() -> None:
 
 def test_the_off_copy_changes_only_observe(tmp_path: Path) -> None:
     run = campaign.plan(campaign.load_spec(SPEC))[1]
-    copy = json.loads(campaign.config_for(run, tmp_path).read_text())
-    original = json.loads((campaign.ROOT / run["config"]).read_text())
+    copy = json.loads(campaign.params_for(run, tmp_path).read_text())
+    original = json.loads((campaign.ROOT / run["params"]).read_text())
     assert copy == {**original, "observe": False}
 
 
 def test_a_missing_field_is_refused(tmp_path: Path) -> None:
     spec = tmp_path / "bad.json"
-    spec.write_text(json.dumps({"name": "x", "configurations": {}, "config": "nope.json"}))
+    spec.write_text(json.dumps({"name": "x", "configurations": {}, "params": "nope.json"}))
     with pytest.raises(SystemExit, match="repetitions"):
         campaign.load_spec(spec)
 
