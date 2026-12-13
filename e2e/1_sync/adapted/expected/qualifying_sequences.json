@@ -1,7 +1,7 @@
 {
   "_README": "Expected results of config/config.json for scripts/check_science.py. md5 is the whole qualifying_sequences.csv. per_dock holds, for each dock_index, the values of each listed column, sorted; they are compared in any row order and at the precision they are written with. config_sha256 covers the config's science keys (see IGNORED_CONFIG_KEYS). Re-record only from a run you trust, after a deliberate change (environment, CageFlow, config): scripts/check_science.py --record RESULTS_DIR.",
-  "recorded_from": "Job 24399 (Track B, COMPLETED 2026-10-23 21:43:58-21:47:29 on fortran, cnio_usecase a052214 through scripts/ci_run.sh), its results/ copied read-only. Byte-identical (md5 68be8e5176d537208bee8671d2c6221a) to job 24395 (Track B, 2026-10-23) and job 24292 (Track A, 2026-10-21), and to the md5 PARITY_REPORT.md gives for jobs 24194 and 24197 (2026-10-20).",
-  "config_sha256": "e64a27355a8a964c79390e09b45f429725d0bb9d4ab073b1e293fc4523dfe766",
+  "recorded_from": "Job 24399 (Track B, COMPLETED 2026-10-23 21:43:58-21:47:29 on fortran, cnio_usecase a052214 through scripts/ci_run.sh), its results/ copied read-only. Byte-identical (md5 68be8e5176d537208bee8671d2c6221a) to job 24395 (Track B, 2026-10-23) and job 24292 (Track A, 2026-10-21), and to the md5 PARITY_REPORT.md gives for jobs 24194 and 24197 (2026-10-20). Config hash re-recorded 2026-12-13 from job 45557 (Dragon's Batch backend, rhapsody-py 0.6.0), whose CSV is byte-identical (same md5): the hash now covers the effective config.used.json main.py writes (with the cross_contact_dist and cross_clash_dist defaults) and ignores batch_workers and observe.",
+  "config_sha256": "0e72142e98b0a1000daf850fa9068af2305567088ca3a1ed249d00e3b75a89c2",
   "qualifying_sequences.csv": {
     "md5": "68be8e5176d537208bee8671d2c6221a",
     "rows": 4,

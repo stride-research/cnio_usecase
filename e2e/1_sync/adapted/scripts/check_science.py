@@ -103,6 +103,8 @@ IGNORED_CONFIG_KEYS = {
     "colabfold_bin", "colabfold_data", "colabfold_python", "out_dir",
     # Dragon's Batch pool size: how many workers exist, not what they compute.
     "batch_workers",
+    # AEH observation on or off (the overhead pilot): it never changes the science.
+    "observe",
 }
 
 
