@@ -47,7 +47,10 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     calls = tmp_path / "calls.txt"
     fake = tmp_path / "bin" / "sbatch"
     fake.parent.mkdir()
-    fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho $((50000 + $(wc -l < {calls})))\n')
+    fake.write_text(  # records the results root it was given, then its arguments
+        f'#!/bin/sh\necho "$CAGEFLOW_RESULTS_ROOT $@" >> {calls}\n'
+        f"echo $((50000 + $(wc -l < {calls})))\n"
+    )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
 
@@ -58,6 +61,8 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     rows = json.loads((tmp_path / "out" / "campaign.json").read_text())["runs"]
     assert [r["job"] for r in rows] == [str(50001 + i) for i in range(10)]
     assert rows[0]["results"] == str(tmp_path / "out" / "runs" / "50001_r0")  # nested
-    assert f"--export=ALL,CAGEFLOW_RESULTS_ROOT={tmp_path / 'out' / 'runs'}" in calls.read_text()
-    names = [line.split()[2] for line in calls.read_text().splitlines()]
+    assert "--export" not in calls.read_text()  # an --export flag makes Dragon hang
+    lines = calls.read_text().splitlines()
+    assert all(line.split()[0] == str(tmp_path / "out" / "runs") for line in lines)
+    names = [line.split()[3] for line in lines]
     assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once

@@ -159,13 +159,16 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> list[str]:
             "--dependency=singleton",
             "-o", str(out / "logs" / "%j.out"),
             "-e", str(out / "logs" / "%j.err"),
-            f"--export=ALL,CAGEFLOW_RESULTS_ROOT={runs_dir}",
             str(script), str(params_for(run, out)),
         ]
         if dry_run:
             print(f"cd {track} && {' '.join(cmd)}")
             continue
-        done = subprocess.run(cmd, cwd=track, capture_output=True, text=True, check=False)
+        # The results root goes in sbatch's own environment, which Slurm passes to the job by
+        # default. Never as --export=...: that sets SLURM_EXPORT_ENV inside the job, and Dragon's
+        # processes then fail to attach to its runtime and the run hangs (jobs 45394, 45405, 45425).
+        env = {**os.environ, "CAGEFLOW_RESULTS_ROOT": str(runs_dir)}
+        done = subprocess.run(cmd, cwd=track, env=env, capture_output=True, text=True, check=False)
         if done.returncode != 0:
             raise SystemExit(f"sbatch failed on run {i + 1}: {done.stderr.strip()}")
         job = done.stdout.strip().split(";")[0]
