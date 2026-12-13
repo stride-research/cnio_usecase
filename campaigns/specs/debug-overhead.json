@@ -1,0 +1,13 @@
+{
+  "name": "debug-overhead",
+  "configurations": {
+    "S": "e2e/1_sync/adapted/scripts/run_sbatch.sh"
+  },
+  "params": "e2e/1_sync/adapted/config/config.debug.json",
+  "repetitions": 1,
+  "observe": [
+    true,
+    false
+  ],
+  "max_parallel": 2
+}

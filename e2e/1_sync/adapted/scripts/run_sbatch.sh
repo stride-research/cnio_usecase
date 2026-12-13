@@ -217,10 +217,20 @@ cost_profile() {
 run_report() {
     python3 -m aeh.observe.report "$OUT_DIR" --discord --env-file "$FLOWGENTIC_ENV_FILE" || true
 }
+# False only in the overhead pilot's observation-off runs (config "observe": false): they write no
+# events, so there is nothing for the cost profile or the report to read.
+observing() {
+    python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("observe", True) else 1)' \
+        "$OUT_DIR/config.used.json" 2>/dev/null
+}
 on_exit() {
     capture_slurm end
-    cost_profile
-    run_report
+    if observing; then
+        cost_profile
+        run_report
+    else
+        echo "observe=false: no events, so no cost profile or report (wall_s.txt is the measurement)"
+    fi
     cleanup_shm
 }
 trap on_exit EXIT
