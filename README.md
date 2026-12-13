@@ -66,3 +66,16 @@ A run writes `events/` (the parent's file and one `worker-<host>-<pid>.jsonl` pe
 `aeh.observe.state.rebuild.rebuild_tasks` turns them into tasks and attempts. `compute_stats.json`
 is no longer written, and the old `metrics/` collector (which read it) is deleted.
 
+
+## Campaigns: the same run, several times
+
+`e2e/campaign.py` submits one config several times, one Slurm job per run, at most `max_parallel`
+at once (each job is named `<name>-<lane>` with `--dependency=singleton`). Specs live in
+`campaigns/specs/`; each campaign writes `campaigns/<name>/campaign.json` (one row per run, with its
+job id and results folder), the generated configs and the job logs, all gitignored.
+
+    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run   # print the sbatch calls
+    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json             # submit
+
+`observe: [true, false]` adds a copy of the config with `"observe": false` (the overhead pilot).
+Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted before submitting.

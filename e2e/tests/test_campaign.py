@@ -1,0 +1,61 @@
+"""Tests for campaign.py: the plan's order, the observe-off copy, and what submit records.
+
+A fake ``sbatch`` on PATH prints job ids, so nothing reaches Slurm.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import campaign  # noqa: E402
+
+SPEC = Path(__file__).resolve().parents[2] / "campaigns" / "specs" / "pilot-overhead.json"
+
+
+def test_the_pilot_alternates_on_and_off() -> None:
+    runs = campaign.plan(campaign.load_spec(SPEC))
+    assert len(runs) == 10
+    assert [r["observe"] for r in runs[:4]] == [True, False, True, False]
+    assert [r["rep"] for r in runs[:4]] == [1, 1, 2, 2]
+
+
+def test_the_off_copy_changes_only_observe(tmp_path: Path) -> None:
+    run = campaign.plan(campaign.load_spec(SPEC))[1]
+    copy = json.loads(campaign.config_for(run, tmp_path).read_text())
+    original = json.loads((campaign.ROOT / run["config"]).read_text())
+    assert copy == {**original, "observe": False}
+
+
+def test_a_missing_field_is_refused(tmp_path: Path) -> None:
+    spec = tmp_path / "bad.json"
+    spec.write_text(json.dumps({"name": "x", "configurations": {}, "config": "nope.json"}))
+    with pytest.raises(SystemExit, match="repetitions"):
+        campaign.load_spec(spec)
+
+
+def test_submit_records_each_job_and_limits_parallel_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = tmp_path / "calls.txt"
+    fake = tmp_path / "bin" / "sbatch"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho $((50000 + $(wc -l < {calls})))\n')
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+
+    spec = campaign.load_spec(SPEC)
+    campaign.submit(spec, campaign.plan(spec), tmp_path / "out", dry_run=False)
+
+    rows = json.loads((tmp_path / "out" / "campaign.json").read_text())["runs"]
+    assert [r["job"] for r in rows] == [str(50001 + i) for i in range(10)]
+    assert rows[0]["results"].endswith("e2e/1_sync/adapted/results/50001_r0")
+    names = [line.split()[2] for line in calls.read_text().splitlines()]
+    assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once
