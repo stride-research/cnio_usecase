@@ -4,6 +4,6 @@ source /etc/profile.d/z01_eessi.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
-source ~/.venvs/cnio_usecase/bin/activate
+source ~/.venvs/cnio_usecase_v3/bin/activate
 
 srun -A biostructure -p biostructure-priority --qos=biostructure-priority-qos -c 4 --mem=8G -t 00:15:00 python3 main.py

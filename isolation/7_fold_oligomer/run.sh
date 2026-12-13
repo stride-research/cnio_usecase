@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-source ~/.venvs/cnio_usecase/bin/activate
+source ~/.venvs/cnio_usecase_v3/bin/activate
 
 # Chains the WHOLE pipeline (dock -> ... -> rosetta -> fold) for real, so
 # generous wall time: Rosetta scoring alone is ~134s/sequence.

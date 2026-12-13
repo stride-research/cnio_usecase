@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-source ~/.venvs/cnio_usecase/bin/activate
+source ~/.venvs/cnio_usecase_v3/bin/activate
 
 # Chains dock->design->score before Rosetta even starts, then Rosetta
 # scores each qualifying sequence at ~134s -- generous wall time.

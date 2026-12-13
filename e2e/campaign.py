@@ -3,7 +3,7 @@ one Slurm job each, at most ``max_parallel`` running at once.
 
 Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase, with the
 pipeline's venv python (AEH builds the comparison and posts to Discord)::
-    PY=~/.venvs/cnio_usecase/bin/python
+    PY=~/.venvs/cnio_usecase_v3/bin/python
     $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
 
 Each campaign gets a fresh name, the spec's plus six hex characters (``pilot-overhead-3f9a1c``),

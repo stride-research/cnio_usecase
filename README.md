@@ -75,7 +75,7 @@ Specs live in `campaigns/specs/` (committed); everything a campaign makes lives 
 `campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `logs/`,
 `runs/<job>_r0/` and `comparison.html`.
 
-    PY=~/.venvs/cnio_usecase/bin/python
+    PY=~/.venvs/cnio_usecase_v3/bin/python
     $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
 
 It posts a purple campaign embed to Discord when it submits, and queues one small CPU job (`-p

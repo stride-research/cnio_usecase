@@ -11,7 +11,7 @@ set -euo pipefail
 
 CNIO_USECASE_DIR="$HOME/software/cnio_usecase"
 AEH_DIR="$HOME/software/adaptive-execution-harness"
-VENV="$HOME/.venvs/cnio_usecase"
+VENV="${CNIO_VENV:-$HOME/.venvs/cnio_usecase_v3}"  # the release stack, as run_sbatch.sh
 SELF="$CNIO_USECASE_DIR/scripts/sync.sh"
 
 sync_repo() {

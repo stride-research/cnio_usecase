@@ -17,7 +17,7 @@ exist to run in exactly one place: the IE cluster, never locally.
 
 Every `run.sh` does one line before running `main.py`:
 
-    source ~/.venvs/cnio_usecase/bin/activate
+    source ~/.venvs/cnio_usecase_v3/bin/activate
 
 That venv is fully self-contained (numpy, scipy, pandas, torch, PyRosetta
 all installed directly into it) -- no `module load` before it, and none

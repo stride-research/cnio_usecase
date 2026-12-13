@@ -54,11 +54,11 @@ The `~/software` paths are the ones `e2e/1_sync/adapted/src/main.py` builds.
 
 ## Recording the cluster venv
 
-The pipeline runs in `~/.venvs/cnio_usecase` of the account that submits it. Its record is
+The pipeline runs in `~/.venvs/cnio_usecase_v3` (the release stack; `~/.venvs/cnio_usecase` is the old V1 venv) of the account that submits it. Its record is
 not in this repository yet. From that account, in this checkout, on the login node:
 
 ```bash
-source ~/.venvs/cnio_usecase/bin/activate
+source ~/.venvs/cnio_usecase_v3/bin/activate
 {
   echo "# $(python3 -VV)"
   for d in flowgentic CageFlow ProteinBuilder ProteinMPNN; do

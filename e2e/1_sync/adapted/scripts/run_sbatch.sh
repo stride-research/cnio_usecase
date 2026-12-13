@@ -39,7 +39,9 @@ CONFIG="${1:-$FG_DIR/config/config.json}"
 # instead through CNIO_VENV and CNIO_SOFTWARE_DIR. main.py builds the CageFlow,
 # ProteinBuilder, ProteinMPNN and localcolabfold paths from CNIO_SOFTWARE_DIR,
 # so it and env_snapshot.txt (below) always look at the same checkouts.
-VENV="${CNIO_VENV:-$HOME/.venvs/cnio_usecase}"
+# The release stack (Dragon's Batch backend) since 2026-12-13; ~/.venvs/cnio_usecase is the old V1
+# venv (rhapsody-py 0.4.0), kept as a fallback: CNIO_VENV=$HOME/.venvs/cnio_usecase.
+VENV="${CNIO_VENV:-$HOME/.venvs/cnio_usecase_v3}"
 SOFTWARE_DIR="${CNIO_SOFTWARE_DIR:-$HOME/software}"
 export CNIO_SOFTWARE_DIR="$SOFTWARE_DIR"
 
