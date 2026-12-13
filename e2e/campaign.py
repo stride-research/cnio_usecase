@@ -32,7 +32,7 @@ campaign for now; ``plan`` already loops over a list of them, so several input c
 accepting a list in ``params``.
 
 Everything a campaign makes lives in ``campaigns/<name>/``: ``campaign.json`` (one row per run),
-``params/`` (generated parameter files), ``logs/`` (each job's stdout and stderr), ``runs/<job>_r0``
+``logs/`` (each job's stdout and stderr), ``runs/<job>_r0``
 (each run's results, through run_sbatch.sh's ``CAGEFLOW_RESULTS_ROOT``), and
 ``comparison.html``/``.json`` (``python -m aeh.observe.reports.campaign``).
 
@@ -112,25 +112,6 @@ def plan(spec: dict) -> list[dict]:
     return runs
 
 
-def params_for(run: dict, out: Path) -> Path:
-    """The parameter file the run gets: the original, or a copy with ``observe`` false.
-
-    Args:
-        run: A row from ``plan``.
-        out: The campaign's directory; copies go in ``out/params``.
-
-    Returns:
-        An absolute path.
-    """
-    original = ROOT / run["params"]
-    if run["observe"]:
-        return original
-    copy = out / "params" / f"{original.stem}.observe-off.json"
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    copy.write_text(json.dumps({**json.loads(original.read_text()), "observe": False}, indent=2))
-    return copy
-
-
 def submit(spec: dict, runs: list[dict], out: Path) -> list[str]:
     """Submit each run and append its row to ``out/campaign.json`` as soon as it is queued.
 
@@ -157,12 +138,16 @@ def submit(spec: dict, runs: list[dict], out: Path) -> list[str]:
             "--dependency=singleton",
             "-o", str(out / "logs" / "%j.out"),
             "-e", str(out / "logs" / "%j.err"),
-            str(script), str(params_for(run, out)),
+            str(script), str(ROOT / run["params"]),
         ]
         # The results root goes in sbatch's own environment, which Slurm passes to the job by
         # default. Never as --export=...: that sets SLURM_EXPORT_ENV inside the job, and Dragon's
         # processes then fail to attach to its runtime and the run hangs (jobs 45394, 45405, 45425).
-        env = {**os.environ, "CAGEFLOW_RESULTS_ROOT": str(runs_dir)}
+        env = {
+            **os.environ,
+            "CAGEFLOW_RESULTS_ROOT": str(runs_dir),
+            "CAGEFLOW_OBSERVE": "1" if run["observe"] else "0",  # main.py records it per run
+        }
         done = subprocess.run(cmd, cwd=track, env=env, capture_output=True, text=True, check=False)
         if done.returncode != 0:
             raise SystemExit(f"sbatch failed on run {i + 1}: {done.stderr.strip()}")

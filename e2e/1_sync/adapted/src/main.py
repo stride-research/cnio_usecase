@@ -159,17 +159,26 @@ def write_effective_config(out_dir: Path, config: dict) -> None:
 
 
 def resolve_observe(config: dict) -> bool:
-    """Read ``config["observe"]``: False turns AEH observation off, for the overhead pilot only.
+    """Whether AEH observes this run; False only for the overhead pilot's off runs.
+
+    ``CAGEFLOW_OBSERVE`` (``1`` or ``0``), set by e2e/campaign.py in sbatch's environment, wins
+    over ``config["observe"]`` and is written back into ``config``, so the run's config.used.json
+    records what it actually did. Without either, a run observes.
 
     Args:
-        config: The loaded config. Normal runs leave the key out and always observe.
+        config: The loaded config; ``observe`` is updated when the variable is set.
 
     Returns:
         Whether to observe.
 
     Raises:
-        ValueError: If the value is not a boolean.
+        ValueError: If the variable is not 0 or 1, or the config's value is not a boolean.
     """
+    env = os.environ.get("CAGEFLOW_OBSERVE")
+    if env is not None:
+        if env not in ("0", "1"):
+            raise ValueError(f"CAGEFLOW_OBSERVE must be 0 or 1, got {env!r}")
+        config["observe"] = env == "1"
     observe = config.get("observe", True)
     if not isinstance(observe, bool):
         raise ValueError(f"observe must be true or false, got {observe!r}")

@@ -1,5 +1,5 @@
-"""Tests for campaign.py: the plan's order, the observe-off copy, what submit records, and the
-comparison job.
+"""Tests for campaign.py: the plan's order, what submit passes and records, and the comparison
+job.
 
 A fake ``sbatch`` on PATH prints job ids, so nothing reaches Slurm. campaign.py imports AEH, so
 run them where AEH is installed: the cluster venv, or locally
@@ -30,13 +30,6 @@ def test_the_pilot_alternates_on_and_off() -> None:
     assert [r["rep"] for r in runs[:4]] == [1, 1, 2, 2]
 
 
-def test_the_off_copy_changes_only_observe(tmp_path: Path) -> None:
-    run = campaign.plan(campaign.load_spec(SPEC))[1]
-    copy = json.loads(campaign.params_for(run, tmp_path).read_text())
-    original = json.loads((campaign.ROOT / run["params"]).read_text())
-    assert copy == {**original, "observe": False}
-
-
 def test_a_missing_field_is_refused(tmp_path: Path) -> None:
     spec = tmp_path / "bad.json"
     spec.write_text(json.dumps({"name": "x", "configurations": {}, "params": "nope.json"}))
@@ -51,7 +44,7 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     fake = tmp_path / "bin" / "sbatch"
     fake.parent.mkdir()
     fake.write_text(  # records the results root it was given, then its arguments
-        f'#!/bin/sh\necho "$CAGEFLOW_RESULTS_ROOT $@" >> {calls}\n'
+        f'#!/bin/sh\necho "$CAGEFLOW_RESULTS_ROOT $CAGEFLOW_OBSERVE $@" >> {calls}\n'
         f"echo $((50000 + $(wc -l < {calls})))\n"
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
@@ -67,7 +60,9 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     assert "--export" not in calls.read_text()  # an --export flag makes Dragon hang
     lines = calls.read_text().splitlines()
     assert all(line.split()[0] == str(tmp_path / "out" / "runs") for line in lines)
-    names = [line.split()[3] for line in lines]
+    assert [line.split()[1] for line in lines[:4]] == ["1", "0", "1", "0"]  # observe on, off
+    assert all(line.split()[-1].endswith("config/config.json") for line in lines)  # no copies
+    names = [line.split()[4] for line in lines]
     assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once
 
 

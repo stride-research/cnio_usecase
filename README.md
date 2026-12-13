@@ -72,8 +72,8 @@ is no longer written, and the old `metrics/` collector (which read it) is delete
 `e2e/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at
 most `max_parallel` at once (each job is named `<name>-<lane>` with `--dependency=singleton`).
 Specs live in `campaigns/specs/` (committed); everything a campaign makes lives in
-`campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `params/`,
-`logs/`, `runs/<job>_r0/` and `comparison.html`.
+`campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `logs/`,
+`runs/<job>_r0/` and `comparison.html`.
 
     PY=~/.venvs/cnio_usecase/bin/python
     $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
@@ -81,5 +81,6 @@ Specs live in `campaigns/specs/` (committed); everything a campaign makes lives 
 It posts a purple campaign embed to Discord when it submits, and queues one small CPU job (`-p
 cpu`, `--dependency=afterany` on every run) that writes the comparison
 (`python -m aeh.observe.reports.campaign`) and posts it. Nothing waits on the login node.
-`observe: [true, false]` adds a copy of the parameter file with `"observe": false` (the overhead
-pilot). Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted first.
+`observe: [true, false]` runs each repetition with observation on and off (the overhead pilot):
+the job gets `CAGEFLOW_OBSERVE=0` in its environment, and its `config.used.json` records
+`"observe": false`. Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted first.
