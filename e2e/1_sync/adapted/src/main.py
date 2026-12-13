@@ -74,6 +74,13 @@ from aeh.observe.timing.clock import stamp
 
 # main.py lives at src/main.py, so .parent.parent is the track root (run_sbatch.sh's $FG_DIR).
 HERE = Path(__file__).resolve().parent.parent
+# Left out of the run-start Discord embed to keep it short: deployment paths, fixed fold settings
+# and derived geometry cutoffs. They stay in config.used.json and the run report.
+NOT_IN_DISCORD = {
+    "fold_num_recycle", "fold_seed", "fold_timeout_s", "cageflow_dir", "cage_designer_path",
+    "mpnn_dir", "scaffold_pdb", "colabfold_bin", "colabfold_data", "colabfold_python", "out_dir",
+    "cross_contact_dist", "cross_clash_dist",
+}
 CONFIG_PATH = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "config" / "config.json"
 
 ENV_PATH = (Path(os.environ["FLOWGENTIC_ENV_FILE"])
@@ -326,7 +333,8 @@ async def main():
     # 4. Run record and start notification.
     write_run_manifest(out_dir, config)
     t0 = time.monotonic()
-    discord.run_started(job_id=job_id, node=socket.gethostname(), config=config)
+    shown = {k: v for k, v in config.items() if k not in NOT_IN_DISCORD}
+    discord.run_started(job_id=job_id, node=socket.gethostname(), config=shown)
 
     # 5. Engine. Re-attach the log file now that Dragon has started (job 24196).
     backend = await DragonExecutionBackendV1()

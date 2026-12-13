@@ -2,8 +2,14 @@
 one Slurm job each, at most ``max_parallel`` running at once.
 
 Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase::
-    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json            # submit
+    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json            # submit, wait, compare
     python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run  # print, submit nothing
+    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --no-wait  # submit only
+
+It submits every run, posts a campaign embed to Discord, then waits for the jobs (polling squeue
+once a minute; it uses no CPU meanwhile) and, when all have ended, writes the comparison and posts
+it. It must stay running that long: start it inside tmux, or with nohup. Ctrl-C stops the
+waiting, never the jobs, and prints the command to build the comparison later.
 
 A spec::
 
@@ -21,13 +27,18 @@ script that launches it; **params** is the pipeline's parameter file (CageFlow's
 
 ``observe`` and ``max_parallel`` are optional (default ``[true]`` and 1). One parameter file per
 campaign for now; ``plan`` already loops over a list of them, so several input cases later means
-accepting a list in ``params``. Writes
-``campaigns/<name>/campaign.json``, one row per run, which ``python -m aeh.observe.compare`` reads.
+accepting a list in ``params``.
+
+Everything a campaign makes lives in ``campaigns/<name>/``: ``campaign.json`` (one row per run),
+``params/`` (generated parameter files), ``logs/`` (each job's stdout and stderr), ``runs/<job>_r0``
+(each run's results, through run_sbatch.sh's ``CAGEFLOW_RESULTS_ROOT``), and
+``comparison.html``/``.json`` (``python -m aeh.observe.reports.campaign``).
 
 How the limit works: job i is named ``<name>-<i % max_parallel>`` and submitted with
 ``--dependency=singleton``, and Slurm runs at most one job per name at a time.
 
-Stdlib only, like check_science.py, so the login node's python3 runs it without the venv.
+Stdlib only, like check_science.py, so the login node's python3 runs it; the comparison and the
+Discord posts run in the pipeline's venv, where AEH is installed.
 """
 
 from __future__ import annotations
@@ -35,8 +46,10 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # the cnio_usecase checkout
@@ -113,7 +126,7 @@ def params_for(run: dict, out: Path) -> Path:
     return copy
 
 
-def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
+def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> list[str]:
     """Submit each run and append its row to ``out/campaign.json`` as soon as it is queued.
 
     Args:
@@ -122,11 +135,15 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
         out: The campaign's directory.
         dry_run: Print the sbatch commands instead of running them. [for debugging]
 
+    Returns:
+        The job ids, in submission order.
+
     Raises:
         SystemExit: If sbatch fails; the rows submitted so far stay in campaign.json.
     """
     rows: list[dict] = []
     (out / "logs").mkdir(parents=True, exist_ok=True)
+    runs_dir = out / "runs"  # each job writes runs/<job>_r0 (run_sbatch.sh's CAGEFLOW_RESULTS_ROOT)
     for i, run in enumerate(runs):
         script = ROOT / run["script"]
         track = script.parent.parent  # run_sbatch.sh uses its working directory as the track
@@ -136,6 +153,7 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
             "--dependency=singleton",
             "-o", str(out / "logs" / "%j.out"),
             "-e", str(out / "logs" / "%j.err"),
+            f"--export=ALL,CAGEFLOW_RESULTS_ROOT={runs_dir}",
             str(script), str(params_for(run, out)),
         ]
         if dry_run:
@@ -145,10 +163,39 @@ def submit(spec: dict, runs: list[dict], out: Path, dry_run: bool) -> None:
         if done.returncode != 0:
             raise SystemExit(f"sbatch failed on run {i + 1}: {done.stderr.strip()}")
         job = done.stdout.strip().split(";")[0]
-        rows.append({**run, "job": job, "results": str(track / "results" / f"{job}_r0")})
+        rows.append({**run, "job": job, "results": str(runs_dir / f"{job}_r0")})
         (out / "campaign.json").write_text(json.dumps({"spec": spec, "runs": rows}, indent=2))
         print(f"{job}  {run['configuration']}  {run['params']}  observe={run['observe']}  "
               f"rep {run['rep']}")
+    return [r["job"] for r in rows]
+
+
+def aeh(*args: str) -> None:
+    """Run ``python -m <args>`` in the pipeline's venv, where AEH is installed; never raises.
+
+    campaign.py itself is stdlib only; the comparison and the Discord posts are AEH's, so they run
+    in the same venv as the jobs (``CNIO_VENV``, else ``~/.venvs/cnio_usecase``).
+    """
+    venv = Path(os.environ.get("CNIO_VENV", Path.home() / ".venvs" / "cnio_usecase"))
+    python = venv / "bin" / "python"
+    if not python.exists():
+        print(f"[campaign] no venv python at {python}: skipped python -m {' '.join(args)}")
+        return
+    subprocess.run([str(python), "-m", *args], cwd=ROOT, check=False)
+
+
+def wait_for(jobs: list[str], every_s: int = 60) -> None:
+    """Block until none of ``jobs`` is queued or running, printing when the count changes."""
+    left = len(jobs)
+    while left:
+        time.sleep(every_s)
+        queued = subprocess.run(
+            ["squeue", "-h", "-o", "%i", "-j", ",".join(jobs)],
+            capture_output=True, text=True, check=False,
+        ).stdout.split()
+        if len(queued) != left:
+            left = len(queued)
+            print(f"[campaign] {len(jobs) - left} of {len(jobs)} runs ended")
 
 
 def main() -> None:
@@ -156,6 +203,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("spec", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="print, submit nothing")
+    parser.add_argument(
+        "--no-wait", action="store_true", help="submit and return; no comparison, no end post"
+    )
     args = parser.parse_args()
     spec = load_spec(args.spec)
     out = ROOT / "campaigns" / spec["name"]
@@ -163,7 +213,22 @@ def main() -> None:
         sys.exit(f"{out}/campaign.json exists: pick a new name, or delete it to resubmit")
     runs = plan(spec)
     print(f"{spec['name']}: {len(runs)} runs, at most {spec['max_parallel']} at once")
-    submit(spec, runs, out, args.dry_run)
+    jobs = submit(spec, runs, out, args.dry_run)
+    if args.dry_run:
+        return
+    env = os.environ.get("FLOWGENTIC_ENV_FILE") or str(ROOT / ".env")
+    first, last = jobs[0], jobs[-1]
+    aeh("aeh.observe.notify.discord", "--env-file", env, "campaign", f"{spec['name']} submitted",
+        f"{len(jobs)} runs (jobs {first} to {last}), at most {spec['max_parallel']} at once")
+    if args.no_wait:
+        return
+    print(f"[campaign] waiting for {len(jobs)} runs; Ctrl-C stops waiting, not the jobs")
+    try:
+        wait_for(jobs)
+    except KeyboardInterrupt:
+        sys.exit(f"stopped waiting. Later: python -m aeh.observe.reports.campaign "
+                 f"{out / 'campaign.json'} --discord --env-file {env}")
+    aeh("aeh.observe.reports.campaign", str(out / "campaign.json"), "--discord", "--env-file", env)
 
 
 if __name__ == "__main__":

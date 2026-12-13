@@ -52,10 +52,12 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
 
     spec = {**campaign.load_spec(SPEC), "max_parallel": 2}  # the spec says 1; test the lanes
-    campaign.submit(spec, campaign.plan(spec), tmp_path / "out", dry_run=False)
+    jobs = campaign.submit(spec, campaign.plan(spec), tmp_path / "out", dry_run=False)
+    assert jobs == [str(50001 + i) for i in range(10)]
 
     rows = json.loads((tmp_path / "out" / "campaign.json").read_text())["runs"]
     assert [r["job"] for r in rows] == [str(50001 + i) for i in range(10)]
-    assert rows[0]["results"].endswith("e2e/1_sync/adapted/results/50001_r0")
+    assert rows[0]["results"] == str(tmp_path / "out" / "runs" / "50001_r0")  # nested
+    assert f"--export=ALL,CAGEFLOW_RESULTS_ROOT={tmp_path / 'out' / 'runs'}" in calls.read_text()
     names = [line.split()[2] for line in calls.read_text().splitlines()]
     assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once

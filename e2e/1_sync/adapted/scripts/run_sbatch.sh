@@ -48,7 +48,8 @@ export CNIO_SOFTWARE_DIR="$SOFTWARE_DIR"
 # reuses its predecessor's directory. CI may still choose the directory via CNIO_CI_OUT.
 RUN_ID="${SLURM_JOB_ID:-local}_r${SLURM_RESTART_COUNT:-0}"
 export CAGEFLOW_RUN_ID="$RUN_ID"
-OUT_DIR="${CNIO_CI_OUT:-$FG_DIR/results/$RUN_ID}"
+# A campaign sets CAGEFLOW_RESULTS_ROOT to campaigns/<name>/runs, so its runs nest inside it.
+OUT_DIR="${CNIO_CI_OUT:-${CAGEFLOW_RESULTS_ROOT:-$FG_DIR/results}/$RUN_ID}"
 
 # Compute nodes (verified on fortran, 2026-11-28) have no /usr/bin/git, so env_snapshot.txt
 # recorded every checkout as `not-a-git-checkout`. EESSI is mounted there, though: use its git.

@@ -69,13 +69,16 @@ is no longer written, and the old `metrics/` collector (which read it) is delete
 
 ## Campaigns: the same run, several times
 
-`e2e/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at most `max_parallel`
-at once (each job is named `<name>-<lane>` with `--dependency=singleton`). Specs live in
-`campaigns/specs/`; each campaign writes `campaigns/<name>/campaign.json` (one row per run, with its
-job id and results folder), the generated parameter files and the job logs, all gitignored.
+`e2e/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at
+most `max_parallel` at once (each job is named `<name>-<lane>` with `--dependency=singleton`).
+Specs live in `campaigns/specs/` (committed); everything a campaign makes lives in
+`campaigns/<name>/` (gitignored): `campaign.json`, `params/`, `logs/`, `runs/<job>_r0/` and
+`comparison.html`.
 
     python3 e2e/campaign.py campaigns/specs/pilot-overhead.json --dry-run   # print the sbatch calls
-    python3 e2e/campaign.py campaigns/specs/pilot-overhead.json             # submit
+    tmux new -s pilot 'python3 e2e/campaign.py campaigns/specs/pilot-overhead.json'
 
-`observe: [true, false]` adds a copy of the parameter file with `"observe": false` (the overhead pilot).
-Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted before submitting.
+It posts a purple campaign embed to Discord when it submits, waits for every job, then writes the
+comparison (`python -m aeh.observe.reports.campaign`) and posts it. `--no-wait` only submits.
+`observe: [true, false]` adds a copy of the parameter file with `"observe": false` (the overhead
+pilot). Check `sbatch --test-only scripts/run_sbatch.sh` for who would be preempted first.
