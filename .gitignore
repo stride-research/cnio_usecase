@@ -42,3 +42,8 @@ reports/
 *.jsonl
 e2e/1_sync/original/results/
 e2e/1_sync/adapted/results/
+
+# Campaign output (campaign.json, generated configs, job logs) lives on the cluster, like results/;
+# only the specs are committed.
+campaigns/*
+!campaigns/specs/
