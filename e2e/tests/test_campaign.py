@@ -85,3 +85,15 @@ def test_the_comparison_job_waits_for_every_run_on_a_cpu(
     assert "--dependency=afterany:50001:50002" in call and "-p cpu" in call
     assert "--export" not in call and "--gres" not in call  # no GPU, no exported variables
     assert f"{sys.executable} -m aeh.observe.reports.campaign" in call
+
+
+def test_a_time_limit_reaches_every_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = tmp_path / "calls.txt"
+    fake = tmp_path / "bin" / "sbatch"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho 70000\n')
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+    spec = {**campaign.load_spec(SPEC), "time_limit": "01:00:00"}
+    campaign.submit(spec, campaign.plan(spec), tmp_path / "out")
+    assert all(" -t 01:00:00 " in f" {line} " for line in calls.read_text().splitlines())

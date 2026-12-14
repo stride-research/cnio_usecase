@@ -1,0 +1,42 @@
+{
+  "_SECTIONS": "science: what the pipeline computes (input case, sizes, cutoffs, models, seeds); changing one changes the results, and the science check hashes exactly this section. run: how it executes (observation, Batch pool size, prescore fan-out, time limits); changing one must not change the results. mpnn_force_cpu and mpnn_threads stay in science until a run shows they do not change ProteinMPNN's samples.",
+  "_README": "Medium scale (2026-12-14), between config.json (probe) and config.big.json (production): 4 docks, 20 poses kept, 12 sequences per dock, top 6 folded per dock (about 24 oligomer folds, 1 model each). For the overhead pilot at a more realistic scale; roughly 15 minutes per run (estimated from job 45557, not yet measured).",
+  "science": {
+    "symmetry": "T",
+    "dock_ranges": {
+      "radius_step": 0.5,
+      "spin_step": 1.0
+    },
+    "max_materialized": 20,
+    "n_docks": 4,
+    "flip": false,
+    "select_by": "cbeta",
+    "clash_dist": 3.0,
+    "contact_dist": 12.0,
+    "min_contacts": 3,
+    "num_seq_per_target": 12,
+    "mpnn_force_cpu": true,
+    "mpnn_threads": 6,
+    "postredesign_selection_method": "top_n",
+    "postredesign_selection_top_n": 6,
+    "rosetta_score_cutoff": 2.0,
+    "rosetta_chi_min": true,
+    "rosetta_seed": 20260831,
+    "thread_mode": "replace",
+    "fold_oligomers": true,
+    "fold_unit": "oligomer",
+    "restore_native_gaps": false,
+    "fold_msa_mode": "mmseqs2_uniref_env",
+    "fold_model_type": "alphafold2_multimer_v3",
+    "fold_num_models": 1,
+    "fold_num_recycle": 3,
+    "fold_seed": 20260831
+  },
+  "run": {
+    "prescore_chunks": 8,
+    "batch_workers": 8,
+    "observe": true,
+    "fold_timeout_s": 3600,
+    "telemetry_poll_s": 5.0
+  }
+}

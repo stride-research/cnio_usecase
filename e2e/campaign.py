@@ -27,7 +27,8 @@ A spec::
 Two words, two things: a **configuration** is S, A, H, D or G (the proposal's term), mapped to the
 script that launches it; **params** is the pipeline's parameter file (CageFlow's JSON config).
 
-``observe`` and ``max_parallel`` are optional (default ``[true]`` and 1). One parameter file per
+``observe``, ``max_parallel`` and ``time_limit`` are optional (default ``[true]``, 1, and
+run_sbatch.sh's own limit); ``time_limit`` is each run's Slurm limit, e.g. ``"01:00:00"``. One parameter file per
 campaign for now; ``plan`` already loops over a list of them, so several input cases later means
 accepting a list in ``params``.
 
@@ -78,6 +79,7 @@ def load_spec(path: Path) -> dict:
         raise SystemExit(f"{path}: missing {sorted(missing)}")
     spec.setdefault("observe", [True])
     spec.setdefault("max_parallel", 1)
+    spec.setdefault("time_limit", None)  # e.g. "01:00:00"; None keeps run_sbatch.sh's own limit
     for rel in [*spec["configurations"].values(), spec["params"]]:
         if not (ROOT / rel).is_file():
             raise SystemExit(f"{path}: {rel} does not exist under {ROOT}")
@@ -136,6 +138,7 @@ def submit(spec: dict, runs: list[dict], out: Path) -> list[str]:
             "sbatch", "--parsable",
             "-J", f"{spec['name']}-{i % spec['max_parallel']}",
             "--dependency=singleton",
+            *(["-t", spec["time_limit"]] if spec["time_limit"] else []),
             "-o", str(out / "logs" / "%j.out"),
             "-e", str(out / "logs" / "%j.err"),
             str(script), str(ROOT / run["params"]),
