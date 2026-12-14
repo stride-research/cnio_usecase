@@ -147,6 +147,9 @@ def submit(spec: dict, runs: list[dict], out: Path) -> list[str]:
             **os.environ,
             "CAGEFLOW_RESULTS_ROOT": str(runs_dir),
             "CAGEFLOW_OBSERVE": "1" if run["observe"] else "0",  # main.py records it per run
+            # AEH leads the run's Discord messages with [<campaign> · run i/N · p %].
+            "AEH_CAMPAIGN": spec["name"],
+            "AEH_RUN_OF": f"{i + 1}/{len(runs)}",
         }
         done = subprocess.run(cmd, cwd=track, env=env, capture_output=True, text=True, check=False)
         if done.returncode != 0:

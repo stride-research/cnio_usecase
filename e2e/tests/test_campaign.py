@@ -44,7 +44,7 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     fake = tmp_path / "bin" / "sbatch"
     fake.parent.mkdir()
     fake.write_text(  # records the results root it was given, then its arguments
-        f'#!/bin/sh\necho "$CAGEFLOW_RESULTS_ROOT $CAGEFLOW_OBSERVE $@" >> {calls}\n'
+        f'#!/bin/sh\necho "$CAGEFLOW_RESULTS_ROOT $CAGEFLOW_OBSERVE $AEH_RUN_OF $@" >> {calls}\n'
         f"echo $((50000 + $(wc -l < {calls})))\n"
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
@@ -62,7 +62,8 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     assert all(line.split()[0] == str(tmp_path / "out" / "runs") for line in lines)
     assert [line.split()[1] for line in lines[:4]] == ["1", "0", "1", "0"]  # observe on, off
     assert all(line.split()[-1].endswith("config/config.json") for line in lines)  # no copies
-    names = [line.split()[4] for line in lines]
+    assert [line.split()[2] for line in lines[:3]] == ["1/10", "2/10", "3/10"]  # run i/N
+    names = [line.split()[5] for line in lines]
     assert names[:4] == ["pilot-overhead-0", "pilot-overhead-1"] * 2  # two lanes, so 2 at once
 
 
