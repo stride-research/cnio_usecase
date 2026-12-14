@@ -33,6 +33,7 @@
     "fold_seed": 20260831
   },
   "run": {
-    "fold_timeout_s": 36000
+    "fold_timeout_s": 36000,
+    "telemetry_poll_s": 5.0
   }
 }

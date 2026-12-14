@@ -26,6 +26,10 @@ Config and paths
 Shutdown
   * Stop telemetry before `flow.shutdown()`: shutdown does not stop AsyncFlow's resource poller,
     and the process hung for 7 minutes (job 40951).
+  * Keep `telemetry_poll_s` short (5 s). RHAPSODY 0.6.0's Dragon telemetry adapter only notices
+    `stop()` after its next sample, and Dragon cannot exit until its sampling processes stop, so
+    every observing run lingered up to one poll interval after shutdown: with 30 s, the overhead
+    pilot's observing runs all ended on the next 30 s tick (campaign pilot-overhead-f2a759).
 
 The Discord funnel is built from files, not from a return value: `pipeline.py` returns nothing.
 A typed "run result" was tried and dropped, because its "one value per stage" shape stops being
@@ -407,7 +411,7 @@ async def main():
     if observe:
         telemetry = await attach_telemetry(
             flow, AsyncFlowBridge(emitter),
-            resource_poll_interval=config.get("telemetry_poll_s", 30.0),
+            resource_poll_interval=config.get("telemetry_poll_s", 5.0),
         )
 
     handle = Handle(
