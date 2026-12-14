@@ -28,13 +28,22 @@ Contribution guide — TODO, coming soon.
 
 These hold for `e2e/*/config/config.json` and are relied on by the code, not just habit:
 
+- **Two sections: `science` and `run`.** `science` is what the pipeline computes (the input case,
+  sizes, cutoffs, models, seeds): changing one changes the results, and `check_science.py` hashes
+  exactly this section. `run` is how it executes (`observe`, `batch_workers`, `prescore_chunks`,
+  `fold_timeout_s`): changing one must not change the results. A key goes in `run` only when a run
+  shows it is result-neutral; `mpnn_force_cpu` and `mpnn_threads` stay in `science` until then.
+  `main.py` merges the two for the stages and writes `config.used.json` as `science`, `run` and
+  `deployment`. Configs: `config.json` (probe scale), `config.debug.json` (smallest),
+  `config.big.json` (production scale: hours to more than a day on one GPU).
+
 - **Seeds end in `_seed`** (`rosetta_seed`, `fold_seed`) and are integers. `main.py` collects every
   such key into the run manifest, so a new seed is recorded as soon as it is named this way.
 - **Durations in seconds end in `_s`** (`fold_timeout_s`, `telemetry_poll_s`).
-- **`observe` is the one switch for AEH observation.** Every config sets it, `true` for normal
-  runs. `false` writes no events, in the parent or any worker, attaches no AsyncFlow telemetry, and
-  changes nothing else. It exists for the overhead pilot: that config differs from the normal one
-  by this single line, so the config hash in the manifest and `config.used.json` show it.
+- **`observe` is the one switch for AEH observation** (in `run`). `true` for normal runs. `false`
+  writes no events, in the parent or any worker, attaches no AsyncFlow telemetry, and changes nothing
+  else. It exists for the overhead pilot, which sets it per run with `CAGEFLOW_OBSERVE`;
+  `config.used.json` records what each run did.
 - **Keys start with their stage** (`rosetta_*`, `fold_*`, `mpnn_*`, `postredesign_*`, `prescore_*`).
 - **Every key is explicit.** Nothing relies on a default buried in code, so the file alone says what
   ran. `_README` in the file explains where each value came from.

@@ -1,0 +1,38 @@
+{
+  "_README": "The production scale (from Javier, 2026-12-13): 10 docks, 200 poses kept, 100 sequences per dock, top 50 folded per dock as whole cages with 5 models, MPNN on GPU. Hours to more than a day on one GPU; not for debugging or the overhead pilot. No batch_workers: Dragon's default (one per two CPUs) until A is tuned.",
+  "_SECTIONS": "science: what the pipeline computes (input case, sizes, cutoffs, models, seeds); changing one changes the results, and the science check hashes exactly this section. run: how it executes (observation, Batch pool size, prescore fan-out, time limits); changing one must not change the results. mpnn_force_cpu and mpnn_threads stay in science until a run shows they do not change ProteinMPNN's samples.",
+  "science": {
+    "symmetry": "T",
+    "dock_ranges": {
+      "radius_step": 0.5,
+      "spin_step": 1.0
+    },
+    "max_materialized": 200,
+    "n_docks": 10,
+    "flip": false,
+    "select_by": "cbeta",
+    "clash_dist": 3.0,
+    "contact_dist": 12.0,
+    "min_contacts": 3,
+    "num_seq_per_target": 100,
+    "mpnn_force_cpu": false,
+    "mpnn_threads": 12,
+    "postredesign_selection_method": "top_n",
+    "postredesign_selection_top_n": 50,
+    "rosetta_score_cutoff": 2.0,
+    "rosetta_chi_min": true,
+    "rosetta_seed": 20260831,
+    "thread_mode": "replace",
+    "fold_oligomers": true,
+    "fold_unit": "cage",
+    "restore_native_gaps": true,
+    "fold_msa_mode": "mmseqs2_uniref_env",
+    "fold_model_type": "alphafold2_multimer_v3",
+    "fold_num_models": 5,
+    "fold_num_recycle": 3,
+    "fold_seed": 20260831
+  },
+  "run": {
+    "fold_timeout_s": 36000
+  }
+}

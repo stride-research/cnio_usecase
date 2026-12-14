@@ -98,14 +98,55 @@ _SLURM_REQUEST = {
 
 
 # ----------------------------------------------------------------------------------- config ---
-def load_config() -> dict:
-    """Science parameters from the file; deployment paths at runtime.
+# Keys main.py adds at run time: where the tools are installed, and where the run writes.
+DEPLOYMENT_KEYS = (
+    "cageflow_dir", "cage_designer_path", "mpnn_dir", "scaffold_pdb",
+    "colabfold_bin", "colabfold_data", "colabfold_python", "out_dir",
+)
 
-    A committed config works under whoever's home it runs in, so the deployment-location keys are
-    deliberately absent from the file and are written here. They come from CNIO_SOFTWARE_DIR,
-    which run_sbatch.sh exports (default ~/software) and records in env_snapshot.txt.
+
+def read_sections(path: Path) -> tuple[dict, dict]:
+    """Read a parameter file's ``science`` and ``run`` sections.
+
+    ``science``: what the pipeline computes (the input case, sizes, cutoffs, models, seeds);
+    changing one changes the results, so the science check hashes exactly this section. ``run``:
+    how it executes (observation, pool size, fan-out width, threads, time limits); changing one
+    must not change the results. ``_``-prefixed keys are comments.
+
+    Args:
+        path: The parameter file, e.g. ``config/config.json``.
+
+    Returns:
+        ``(science, run)``.
+
+    Raises:
+        ValueError: If the file is not split into the two sections, or a key is in both.
     """
-    cfg = json.loads(CONFIG_PATH.read_text())
+    raw = json.loads(path.read_text())
+    unknown = {k for k in raw if not k.startswith("_")} - {"science", "run"}
+    if unknown or "science" not in raw:
+        raise ValueError(f"{path}: expected sections 'science' and 'run', found {sorted(unknown)}")
+    science, run = raw["science"], raw.get("run", {})
+    both = set(science) & set(run)
+    if both:
+        raise ValueError(f"{path}: {sorted(both)} in both 'science' and 'run'")
+    return science, run
+
+
+def load_config() -> tuple[dict, set[str]]:
+    """The parameters the stages receive, flat, plus which of them are science.
+
+    The file has a ``science`` and a ``run`` section (``read_sections``); the stages and CageFlow
+    read one flat dict, so the two are merged here. A committed config works under whoever's home
+    it runs in, so the deployment-location keys are deliberately absent from the file and are
+    written here. They come from CNIO_SOFTWARE_DIR, which run_sbatch.sh exports (default
+    ~/software) and records in env_snapshot.txt.
+
+    Returns:
+        ``(config, science_keys)``.
+    """
+    science, run = read_sections(CONFIG_PATH)
+    cfg = {**science, **run}
     software = Path(os.environ["CNIO_SOFTWARE_DIR"])
     cageflow_dir = software / "CageFlow"
     colabfold = software / "localcolabfold_install" / "localcolabfold"
@@ -121,7 +162,7 @@ def load_config() -> dict:
         # is the bug (see "Config and paths" in the module docstring).
         "out_dir": os.environ["CAGEFLOW_OUT_DIR"],
     })
-    return cfg
+    return cfg, set(science)
 
 
 def resolve_prescore_chunks(config: dict) -> int:
@@ -145,19 +186,34 @@ def resolve_prescore_chunks(config: dict) -> int:
     return chunks
 
 
-def write_effective_config(out_dir: Path, config: dict) -> None:
-    """Write the configuration the stages actually receive to ``config.used.json``.
+# Defaults main.py fills in, and which section they belong to.
+SCIENCE_DEFAULTS = {"cross_contact_dist", "cross_clash_dist"}
+
+
+def write_effective_config(out_dir: Path, config: dict, science_keys: set[str]) -> None:
+    """Write the configuration the stages actually receive to ``config.used.json``, by section.
 
     run_sbatch.sh copies the input file there before the run; this replaces it with the effective
-    config: the file's parameters plus the deployment paths added at runtime and every default
-    resolved here (``cross_contact_dist``, ``cross_clash_dist``, ``prescore_chunks``). The input
-    file stays identifiable through ``config_name`` and ``config_sha256`` in the manifest.
+    config: the file's parameters plus every default resolved here and the deployment paths, in
+    three sections. ``science`` is the file's science section plus the science defaults
+    (``cross_contact_dist``, ``cross_clash_dist``); ``run`` is everything else that is not a
+    deployment path (``prescore_chunks``, ``observe``...); ``deployment`` holds the paths. The
+    input file stays identifiable through ``config_name`` and ``config_sha256`` in the manifest.
 
     Args:
         out_dir: The run's results directory.
-        config: The config after every runtime addition and default.
+        config: The flat config after every runtime addition and default.
+        science_keys: The keys of the file's science section.
     """
-    (Path(out_dir) / "config.used.json").write_text(json.dumps(config, indent=2) + "\n")
+    science = science_keys | SCIENCE_DEFAULTS
+    sections = {
+        "science": {k: v for k, v in config.items() if k in science},
+        "run": {
+            k: v for k, v in config.items() if k not in science and k not in DEPLOYMENT_KEYS
+        },
+        "deployment": {k: v for k, v in config.items() if k in DEPLOYMENT_KEYS},
+    }
+    (Path(out_dir) / "config.used.json").write_text(json.dumps(sections, indent=2) + "\n")
 
 
 def resolve_observe(config: dict) -> bool:
@@ -294,7 +350,7 @@ async def main():
     mp.set_start_method("dragon")
 
     # 1. Config, output directory, logging.
-    config = load_config()
+    config, science_keys = load_config()
     out_dir = Path(config["out_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -332,7 +388,7 @@ async def main():
     config.setdefault("cross_contact_dist", CageFlow.DEFAULT_CROSS_CONTACT_DIST)
     config.setdefault("cross_clash_dist", 3.0)
     resolve_prescore_chunks(config)
-    write_effective_config(out_dir, config)
+    write_effective_config(out_dir, config, science_keys)
 
     # 4. Run record and start notification.
     write_run_manifest(out_dir, config)

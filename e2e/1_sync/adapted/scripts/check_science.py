@@ -109,9 +109,15 @@ IGNORED_CONFIG_KEYS = {
 
 
 def config_sha256(path: Path) -> str:
+    """SHA-256 of a config's science parameters.
+
+    A sectioned file or config.used.json (since 2026-12-13) hashes exactly its ``science``
+    section. An older flat one hashes every key except comments and IGNORED_CONFIG_KEYS.
+    """
     cfg = json.loads(path.read_text())
-    science = {k: v for k, v in cfg.items()
-               if not k.startswith("_") and k not in IGNORED_CONFIG_KEYS}
+    flat = cfg["science"] if "science" in cfg else cfg
+    ignored = set() if "science" in cfg else IGNORED_CONFIG_KEYS
+    science = {k: v for k, v in flat.items() if not k.startswith("_") and k not in ignored}
     return hashlib.sha256(json.dumps(science, sort_keys=True).encode()).hexdigest()
 
 

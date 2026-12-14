@@ -226,7 +226,7 @@ run_report() {
 # events, so there is nothing for the cost profile or the report to read.
 observing() {
     case "${CAGEFLOW_OBSERVE:-}" in 0) return 1 ;; 1) return 0 ;; esac  # set by e2e/campaign.py
-    python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("observe", True) else 1)' \
+    python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); sys.exit(0 if c.get("run", c).get("observe", True) else 1)' \
         "$OUT_DIR/config.used.json" 2>/dev/null
 }
 on_exit() {
