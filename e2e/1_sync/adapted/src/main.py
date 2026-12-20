@@ -73,6 +73,7 @@ from aeh.observe.run.manifest import (
     write_manifest,
 )
 from aeh.observe.sources.asyncflow import AsyncFlowBridge
+from aeh.observe.sources.memory import JobMemoryWatch
 from aeh.observe.sources.asyncflow import attach as attach_telemetry
 from aeh.observe.state.rebuild import rebuild_tasks
 from aeh.observe.state.task import IllegalTransition, Task
@@ -408,11 +409,16 @@ async def main():
     # 6. AsyncFlow telemetry carries ready/queued/submitted/started points and the node and GPU
     #    samples; the Handle writes the tasks' own events.
     telemetry = None
+    # The job's memory over time (memory_sample events), from its cgroup; each payload's own memory
+    # is sampled by the Handle's workers at the same interval.
+    memory_poll_s = config.get("memory_poll_s", 1.0)
+    memory_watch = JobMemoryWatch(emitter, poll_s=memory_poll_s) if observe else None
     if observe:
         telemetry = await attach_telemetry(
             flow, AsyncFlowBridge(emitter),
             resource_poll_interval=config.get("telemetry_poll_s", 5.0),
         )
+        memory_watch.start()
 
     handle = Handle(
         flow, config, out_dir,
@@ -421,6 +427,7 @@ async def main():
         sys_paths=(config["cageflow_dir"], config["cage_designer_path"]),
         log_path=log_path,
         observe=observe,
+        memory_poll_s=memory_poll_s,
     )
 
     # The pipeline shape lives in pipeline.py: not in stages/ (science only), and not here.
@@ -452,6 +459,8 @@ async def main():
         discord.run_failed(job_id=job_id, error=f"{type(exc).__name__}: {exc}", out_dir=out_dir)
         raise
     finally:
+        if memory_watch is not None:
+            memory_watch.stop()  # before run_ended, so no sample lands after the run's end
         emit_run_event(emitter, observe, RunEvent.RUN_ENDED, outcome=outcome.value)
         # Telemetry first (see "Shutdown" in the module docstring). Stopping it emits
         # SessionEnded, so the sink closes last.

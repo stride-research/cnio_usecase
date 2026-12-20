@@ -38,6 +38,7 @@
     "observe": true,
     "fold_concurrency": 2,
     "fold_timeout_s": 3600,
-    "telemetry_poll_s": 5.0
+    "telemetry_poll_s": 5.0,
+    "memory_poll_s": 1.0
   }
 }
