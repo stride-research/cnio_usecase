@@ -36,6 +36,7 @@
     "prescore_chunks": 8,
     "batch_workers": 8,
     "observe": true,
+    "fold_concurrency": 2,
     "fold_timeout_s": 3600,
     "telemetry_poll_s": 5.0
   }

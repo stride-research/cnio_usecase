@@ -97,37 +97,64 @@ async def fold(handle, docked_oligomers, geometries, designed_oligomers):
                   f"(unit={fold_unit}"
                   f"{f'; {len(fold_duplicate_of)} duplicate(s) reused, not refolded' if fold_duplicate_of else ''})")
 
-            @handle.worker(stage="fold", sub_stage="fold_oligomer", resource="gpu",
-                     key=lambda dock_index, list_index, pre: (f"dock{dock_index}", list_index),
-                     description="ColabFold structure prediction for one designed sequence")
-            async def task_fold(dock_index: int, list_index: int, pre: dict):
-                from CageFlow import _fetch_one_msa, _fold_one_sequence
+            # One fold is two tasks: the MSA fetch (network-bound, cheap in memory) and the
+            # prediction (GPU-bound). They were one task until 2026-12-14, when the medium
+            # config ran 8 predictions at once on one GPU: ColabFold enables unified memory
+            # (TF_FORCE_UNIFIED_MEMORY=1), so crowded predictions spill into host RAM, at
+            # 13-14 GB each, and the job hit its 96 GiB limit (pilot 463c39, diagnosis job
+            # 46071). Splitting lets every MSA fetch run at once while at most
+            # fold_concurrency predictions do.
+            def fold_dir(dock_index: int, list_index: int) -> str:
+                return str(out_dir / f"dock_{dock_index}" / f"fold_seq_{list_index}")
 
-                fold_out_dir = out_dir / f"dock_{dock_index}" / f"fold_seq_{list_index}"
-                msa_mode = config.get("fold_msa_mode", "mmseqs2_uniref_env")
-                a3m_path = None
-                if msa_mode != "single_sequence":
-                    msa_result = _fetch_one_msa(pre["seq"], pre["n_chains"], str(fold_out_dir), config)
-                    if msa_result["ok"]:
-                        a3m_path = msa_result["a3m_path"]
-                    else:
-                        # Never swallow this again: it silently changes which MSA the
-                        # prediction is built on, which is a science difference, not a retry.
-                        # logging, not print: this runs inside a Dragon child, and _prepare()
-                        # (called by handle.worker's wrapper, before this body runs)
-                        # has already pointed this process's root logger at cageflow.log --
-                        # same file the parent and every other child write to, so this warning
-                        # is not only visible in sbatch.out.
-                        logging.warning(f"[fold] dock {dock_index} seq {list_index}: MSA prefetch "
-                              f"failed ({msa_result['error']}); ColabFold will compute its own "
-                              f"MSA inline. Results will not match a prefetched-MSA run.")
+            @handle.worker(stage="fold", sub_stage="fetch_msa", resource="cpu",
+                     key=lambda dock_index, list_index, pre: (f"dock{dock_index}", list_index),
+                     description="MSA fetch from the ColabFold server for one designed sequence")
+            async def task_msa(dock_index: int, list_index: int, pre: dict) -> str | None:
+                from CageFlow import _fetch_one_msa
+
+                if config.get("fold_msa_mode", "mmseqs2_uniref_env") == "single_sequence":
+                    return None
+                msa_result = _fetch_one_msa(pre["seq"], pre["n_chains"],
+                                            fold_dir(dock_index, list_index), config)
+                if msa_result["ok"]:
+                    return msa_result["a3m_path"]
+                # Never swallow this again: it silently changes which MSA the
+                # prediction is built on, which is a science difference, not a retry.
+                # logging, not print: this runs inside a Dragon child, and _prepare()
+                # (called by handle.worker's wrapper, before this body runs)
+                # has already pointed this process's root logger at cageflow.log --
+                # same file the parent and every other child write to, so this warning
+                # is not only visible in sbatch.out.
+                logging.warning(f"[fold] dock {dock_index} seq {list_index}: MSA prefetch "
+                      f"failed ({msa_result['error']}); ColabFold will compute its own "
+                      f"MSA inline. Results will not match a prefetched-MSA run.")
+                return None
+
+            @handle.worker(stage="fold", sub_stage="fold_oligomer", resource="gpu",
+                     key=lambda dock_index, list_index, pre, a3m_path: (f"dock{dock_index}", list_index),
+                     description="ColabFold structure prediction for one designed sequence")
+            async def task_predict(dock_index: int, list_index: int, pre: dict, a3m_path: str | None):
+                from CageFlow import _fold_one_sequence
 
                 return dock_index, list_index, _fold_one_sequence(
-                    pre["seq"], pre["n_chains"], pre["native_pdb_text"], str(fold_out_dir),
-                    config, a3m_path=a3m_path)
+                    pre["seq"], pre["n_chains"], pre["native_pdb_text"],
+                    fold_dir(dock_index, list_index), config, a3m_path=a3m_path)
 
-            fold_tasks = [task_fold(i, j, fold_pre[(i, j)]) for i, j in fold_items]
-            fold_task_results = await asyncio.gather(*fold_tasks)
+            # The gate lives here, in the parent: the task bodies run in separate Dragon
+            # processes, where a semaphore would only see its own process. A prediction
+            # waiting for a slot waits before task_predict is called, so the Handle creates
+            # its task only once it has a slot: that wait shows as the gap between its
+            # fetch_msa finishing and its fold_oligomer being created, not as queueing.
+            predict_slots = asyncio.Semaphore(config.get("fold_concurrency", 2))
+
+            async def fold_one(dock_index: int, list_index: int, pre: dict):
+                a3m_path = await task_msa(dock_index, list_index, pre)
+                async with predict_slots:
+                    return await task_predict(dock_index, list_index, pre, a3m_path)
+
+            fold_task_results = await asyncio.gather(
+                *(fold_one(i, j, fold_pre[(i, j)]) for i, j in fold_items))
 
             for dock_index, list_index, result in fold_task_results:
                 fold_results.setdefault(dock_index, {})[list_index] = result
