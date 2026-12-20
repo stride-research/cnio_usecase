@@ -129,7 +129,7 @@ async def rosetta(handle, docked_oligomers, dock_files, geometries, designed_oli
     # Each task gets its dock as a file path, not the dock itself: a dock is the whole
     # assembly as PDB text plus its copies (about 5.5 MB for 5dii), and every argument is
     # cloudpickled into every per-sequence task. The files are written once for the whole
-    # run by pipeline.py (dock_files.py) and removed when the run ends, so this stage
+    # run by pipeline.py (utils/dock_files.py) and removed when the run ends, so this stage
     # neither writes nor deletes them.
     rosetta_tasks = [
         task_rosetta(i, j, dock_files[i], designed_oligomers[i][j]["seq"], dock_precompute[i])

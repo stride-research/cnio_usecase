@@ -3,7 +3,7 @@ it never took an Executor/Budget in the first place, so there is nothing to vend
 
 A dispatched task, not a parent call: its cost grows with the number of docks, and a
 blocking call in the parent freezes the event loop once stages overlap. It receives dock
-file paths (see dock_files.py), not the docks themselves.
+file paths (see utils/dock_files.py), not the docks themselves.
 """
 from __future__ import annotations
 

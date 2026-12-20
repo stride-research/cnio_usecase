@@ -1,4 +1,4 @@
-"""Tests for dock_files.py: the pickled docks that tasks receive as paths.
+"""Tests for utils/dock_files.py: the pickled docks that tasks receive as paths.
 
 Parent-side only, so these run without CageFlow. What they pin down: index i is dock i
 (CageFlow's select/score/export index into the rebuilt list), a dock survives the round
@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from dock_files import (  # noqa: E402
+from utils.dock_files import (  # noqa: E402
     dock_files_for_run, dock_path, remove_dock_files, write_dock_files)
 
 

@@ -55,7 +55,7 @@ from dotenv import load_dotenv
 from radical.asyncflow import WorkflowEngine
 from rhapsody.backends import DragonExecutionBackend
 
-import dragon_affinity_cap  # sizes the Batch pool (job's CPUs, batch_workers); before the backend
+from utils import dragon_affinity_cap  # sizes the Batch pool (job's CPUs, batch_workers); before the backend
 
 from aeh.contract.ids import TaskId
 from aeh.handle.handle import Handle

@@ -42,7 +42,7 @@ import time
 
 from aeh.observe.notify import discord
 
-from dock_files import dock_files_for_run
+from utils.dock_files import dock_files_for_run
 from stages.design import design
 from stages.dock import dock
 from stages.export import export
