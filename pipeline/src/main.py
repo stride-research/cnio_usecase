@@ -1,4 +1,4 @@
-"""Entry point for configuration S. Javier's file: system work only.
+"""Entry point for configurations S and A. Javier's file: system work only.
 
 No science and no pipeline shape lives here. The shape is one import, `cageflow` from
 `pipeline.py`. This file owns: environment and config, engine setup, AEH observation (events and
@@ -250,7 +250,26 @@ def resolve_observe(config: dict) -> bool:
 
 
 # ------------------------------------------------------------------------------ run record ---
-def write_run_manifest(out_dir: Path, config: dict) -> None:
+def resolve_configuration() -> str:
+    """The experiment configuration: ``CAGEFLOW_CONFIGURATION`` (S or A), S when unset.
+
+    campaigns/campaign.py sets it per run from the spec's ``configurations`` letters, in sbatch's
+    environment, like ``CAGEFLOW_OBSERVE``. It is written to the manifest, which the campaign
+    comparison checks against what it submitted.
+
+    Returns:
+        ``S`` or ``A``.
+
+    Raises:
+        ValueError: If the variable holds anything else.
+    """
+    value = os.environ.get("CAGEFLOW_CONFIGURATION", "S")
+    if value not in ("S", "A"):
+        raise ValueError(f"CAGEFLOW_CONFIGURATION must be S or A, got {value!r}")
+    return value
+
+
+def write_run_manifest(out_dir: Path, config: dict, configuration: str) -> None:
     """Write ``manifest.json`` describing this run next to its results.
 
     Reads the ``env_snapshot.txt`` that run_sbatch.sh wrote into ``out_dir`` before starting.
@@ -258,6 +277,7 @@ def write_run_manifest(out_dir: Path, config: dict) -> None:
     Args:
         out_dir: The run's results directory.
         config: The loaded config, searched for ``*_seed`` keys.
+        configuration: ``S`` or ``A``, from ``resolve_configuration``.
 
     Raises:
         SystemExit: If env_snapshot.txt is missing or has no ``aeh`` checkout line, which means
@@ -266,7 +286,7 @@ def write_run_manifest(out_dir: Path, config: dict) -> None:
     try:
         snapshot = read_env_snapshot(out_dir / "env_snapshot.txt")
         manifest = build_manifest(
-            config="S",
+            config=configuration,
             config_path=CONFIG_PATH,
             snapshot=snapshot,
             seeds={k: v for k, v in config.items() if k.endswith("_seed") and isinstance(v, int)},
@@ -371,6 +391,7 @@ async def main():
     #    process's events. With observe off nothing is created or attached: no directory, no sink,
     #    no telemetry, no events.
     observe = resolve_observe(config)
+    configuration = resolve_configuration()
     if not observe:
         logging.warning("[aeh] observation is OFF (config observe=false): overhead pilot run, "
                         "no events, no AsyncFlow telemetry")
@@ -397,7 +418,7 @@ async def main():
     write_effective_config(out_dir, config, science_keys)
 
     # 4. Run record and start notification.
-    write_run_manifest(out_dir, config)
+    write_run_manifest(out_dir, config, configuration)
     t0 = time.monotonic()
     discord.run_started(job_id=job_id, node=socket.gethostname())
 
@@ -440,7 +461,7 @@ async def main():
     #    crash before this point leaves run_started without run_ended, which reads as incomplete.
     outcome = Outcome.FAILED
     try:
-        await cageflow(handle)
+        await cageflow(handle, configuration)
 
         table = CageFlow.build_sequence_table(out_dir)
         table.to_csv(out_dir / "qualifying_sequences.csv", index=False)

@@ -1,0 +1,14 @@
+{
+  "name": "debug-s-vs-a",
+  "configurations": {
+    "S": "pipeline/scripts/run_sbatch.sh",
+    "A": "pipeline/scripts/run_sbatch.sh"
+  },
+  "params": "pipeline/config/config.debug.json",
+  "repetitions": 3,
+  "observe": [
+    true
+  ],
+  "max_parallel": 1,
+  "time_limit": "00:20:00"
+}

@@ -26,16 +26,24 @@ unchanged in wording, moved to the one place that now actually knows the stage
 order. A new stage announces itself by being given a line here; nothing can
 forget to wire it up because there is nowhere else the order is expressed.
 
-PHASE 2, FOR ORIENTATION ONLY -- not built here: delete the word `await` from
-each `handle.run` line below. Futures then flow between stages instead of
-values, real dependency edges appear, and the engine overlaps whatever is
-independent (the first thing that surfaces: `fold` depends on the designs but
-not the Rosetta scores, so it would overlap `score_designs` and `rosetta`). No
-stage file changes for that -- only this function does.
+CONFIGURATIONS. S awaits every stage on the spot: serial, in pipeline order. A (fixed
+asynchronous execution, the proposal's second configuration) runs the same stages with the same
+inputs, but after `select` it passes futures instead of values, so AsyncFlow resolves the
+dependencies and overlaps what is scientifically independent:
+
+    dock -> geometry -> select -> design -+-> score_designs -> rosetta -> export
+                                          +-> fold          (nothing downstream reads fold)
+
+Nothing in stages/ differs between them. dock, geometry and select stay awaited in A: the dock
+files need the docks' values, and `select` ranks every dock together and may select nothing, so
+it is a real barrier. AsyncFlow tracks a future only when it is passed directly as an argument,
+never inside a list or dict. In A the per-stage Discord pings after `select` would fire when the
+graph is launched, not when each stage starts, so A posts one ping for the launch instead.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import pickle
 import time
@@ -53,8 +61,15 @@ from stages.score_designs import score_designs
 from stages.select import select
 
 
-async def cageflow(handle) -> None:
-    """Dock, filter, design, score, fold, export. Same order as today.
+CONFIGURATIONS = ("S", "A")
+
+
+async def cageflow(handle, configuration: str = "S") -> None:
+    """Dock, filter, design, score, fold, export, in configuration S (serial) or A (graph).
+
+    Args:
+        handle: The run's Handle.
+        configuration: ``S`` or ``A`` (see the module docstring).
 
     Returns nothing: main.py builds its post-run summary from the output
     files (history.jsonl, compute_stats.json), not from a return value here --
@@ -77,8 +92,8 @@ async def cageflow(handle) -> None:
     # Every dock is written to disk once, here, right after the dock stage, and handed to
     # every task that needs one as a path; the files are removed when this block exits
     # (success, crash, or nothing selected).
-    # Everything below must be awaited before the block ends: if `await` is ever dropped from
-    # a `handle.run` line (see PHASE 2 above), a task would lose its dock file mid-run.
+    # Everything below must be awaited before the block ends, or a task would lose its dock
+    # file mid-run: S awaits each stage, A gathers its last two futures.
     with dock_files_for_run(docked, handle.out_dir) as dock_files:
         discord.notify(
             f"▶️ geometry — starting (t+`{elapsed()}`), {len(docked)} dock(s) docked")
@@ -95,6 +110,19 @@ async def cageflow(handle) -> None:
             # (docks docked, 0 selected, 0 of everything after) is already correct
             # with no special-casing needed on its side.
             print("Nothing selected -- nothing downstream to run.")
+            return
+
+        if configuration == "A":
+            discord.notify(
+                f"▶️ design, then score_designs → rosetta → export beside fold — launched as a "
+                f"graph (t+`{elapsed()}`), {len(selected)} dock(s) selected")
+            designed_f = handle.run(design, docked, dock_files, geoms, selected)
+            scored_f = handle.run(score_designs, dock_files, geoms, designed_f)
+            scores_f = handle.run(rosetta, docked, dock_files, geoms, designed_f, scored_f)
+            folded_f = handle.run(fold, docked, geoms, designed_f)
+            exported_f = handle.run(export, dock_files, designed_f, scores_f)
+            # Awaited inside the dock-files block, so the files outlive every task that reads them.
+            await asyncio.gather(folded_f, exported_f)
             return
 
         discord.notify(

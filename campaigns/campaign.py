@@ -4,7 +4,7 @@ one Slurm job each, at most ``max_parallel`` running at once.
 Usage, on the cluster's login node (it calls sbatch), from ~/software/cnio_usecase, with the
 pipeline's venv python (AEH builds the comparison and posts to Discord)::
     PY=~/.venvs/cnio_usecase_v3/bin/python
-    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
+    $PY campaigns/campaign.py campaigns/specs/pilot-overhead.json
 
 Each campaign gets a fresh name, the spec's plus six hex characters (``pilot-overhead-3f9a1c``),
 so resubmitting a spec never collides with an earlier campaign.
@@ -17,8 +17,9 @@ A spec::
 
     {
       "name": "pilot-overhead",
-      "configurations": {"S": "e2e/1_sync/adapted/scripts/run_sbatch.sh"},
-      "params": "e2e/1_sync/adapted/config/config.json",
+      "configurations": {"S": "pipeline/scripts/run_sbatch.sh",
+                         "A": "pipeline/scripts/run_sbatch.sh"},
+      "params": "pipeline/config/config.json",
       "repetitions": 5,
       "observe": [true, false],
       "max_parallel": 2
@@ -26,6 +27,8 @@ A spec::
 
 Two words, two things: a **configuration** is S, A, H, D or G (the proposal's term), mapped to the
 script that launches it; **params** is the pipeline's parameter file (CageFlow's JSON config).
+Each run gets its letter as ``CAGEFLOW_CONFIGURATION`` (the pipeline runs S or A from it and
+writes it to the run's manifest), so S and A can share one script.
 
 ``observe``, ``max_parallel`` and ``time_limit`` are optional (default ``[true]``, 1, and
 run_sbatch.sh's own limit); ``time_limit`` is each run's Slurm limit, e.g. ``"01:00:00"``. One parameter file per
@@ -150,6 +153,7 @@ def submit(spec: dict, runs: list[dict], out: Path) -> list[str]:
             **os.environ,
             "CAGEFLOW_RESULTS_ROOT": str(runs_dir),
             "CAGEFLOW_OBSERVE": "1" if run["observe"] else "0",  # main.py records it per run
+            "CAGEFLOW_CONFIGURATION": run["configuration"],  # S or A: main.py runs it, manifest says
             # AEH leads the run's Discord messages with [<campaign> · run i/N · p %].
             "AEH_CAMPAIGN": spec["name"],
             "AEH_RUN_OF": f"{i + 1}/{len(runs)}",

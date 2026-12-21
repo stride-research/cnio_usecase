@@ -3,7 +3,7 @@ job.
 
 A fake ``sbatch`` on PATH prints job ids, so nothing reaches Slurm. campaign.py imports AEH, so
 run them where AEH is installed: the cluster venv, or locally
-``uv run --project ../adaptive-execution-harness python -m pytest e2e/tests``.
+``uv run --project ../adaptive-execution-harness python -m pytest campaigns/tests``.
 """
 
 from __future__ import annotations
