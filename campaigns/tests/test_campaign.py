@@ -61,7 +61,7 @@ def test_submit_records_each_job_and_limits_parallel_jobs(
     assert "--export" not in calls.read_text()  # an --export flag makes Dragon hang
     lines = calls.read_text().splitlines()
     assert all(line.split()[0] == str(tmp_path / "out" / "runs") for line in lines)
-    assert [line.split()[1] for line in lines[:4]] == ["1", "0", "1", "0"]  # observe on, off
+    assert [line.split()[1] for line in lines[:4]] == ["1", "0", "0", "1"]  # on, off; off, on (ABBA)
     assert all(line.split()[-1].endswith("config/config.json") for line in lines)  # no copies
     assert [line.split()[2] for line in lines[:3]] == ["1/10", "2/10", "3/10"]  # run i/N
     names = [line.split()[5] for line in lines]
