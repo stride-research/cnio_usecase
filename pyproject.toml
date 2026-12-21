@@ -12,7 +12,7 @@ requires-python = ">=3.11,<3.14"
 # pins everything below and its dependencies.
 dependencies = [
     # The release stack (Matteo's guide, 2026-10-24): main.py runs DragonExecutionBackend, the
-    # Batch pool, capped to the job's CPUs by e2e/1_sync/adapted/src/utils/dragon_affinity_cap.py (rhapsody#95).
+    # Batch pool, capped to the job's CPUs by pipeline/src/utils/dragon_affinity_cap.py (rhapsody#95).
     # 0.6.0 counts futures passed as keyword arguments as dependencies (0.5.1 did not).
     "radical.asyncflow==0.6.0",
     # The telemetry extra is what AsyncFlow's start_telemetry() needs (opentelemetry). The dragon
@@ -36,6 +36,6 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 # Nothing in this repo is imported as an installed package: the pipeline runs from the
-# checkout. Without this, setuptools finds e2e/ and isolation/ and refuses to build.
+# checkout. Without this, setuptools finds pipeline/, campaigns/ and reference/ and refuses to build.
 [tool.setuptools]
 packages = []

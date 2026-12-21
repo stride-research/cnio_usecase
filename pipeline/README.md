@@ -1,6 +1,6 @@
 # Decoupling the pipeline from flowgentic: the shape
 
-This is Track B (`e2e/1_sync/adapted/`). Built in a scratch directory
+This is Track B (`pipeline/`, `e2e/1_sync/adapted/` until 2026-12-20). Built in a scratch directory
 (`e2e/1_sync/temp/`) per the plan at
 `/Users/javierdominguezsegura/.claude/plans/misty-sleeping-stroustrup.md`,
 parity-confirmed twice against the established baseline (jobs 24307, 24309),
@@ -111,7 +111,7 @@ counts and `history.jsonl` for per-dock status — without importing CageFlow.
 ## Ownership after this
 
 ```
-e2e/1_sync/adapted/
+pipeline/
   src/main.py             JAVIER   engine, env, logging, metrics, Discord
   src/pipeline.py         LAURA    the wiring (Javier reviews the PR) --
                                    sibling of main.py, NOT inside stages/:
@@ -243,6 +243,6 @@ webhook is configured (`.env` has `DISCORD_WEBHOOK_URL`) and nothing in the
 logs indicates `fg_discord.notify` failed, though actual delivery was not
 visually confirmed in the channel itself.
 
-**Phase 1 is done.** `e2e/1_sync/temp/` was then renamed to `e2e/1_sync/adapted/`,
+**Phase 1 is done.** `e2e/1_sync/temp/` was then renamed to `pipeline/`,
 replacing the old version at that path entirely -- this file is that same
 report, moved with it.

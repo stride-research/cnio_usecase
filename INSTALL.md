@@ -14,7 +14,7 @@ unset PYTHONPATH
 ```
 
 - EESSI's Python 3.11.4, without `module load`: EESSI modules set `PYTHONPATH`, which
-  shadows the venv's own packages (see `isolation/_shared.py`).
+  shadows the venv's own packages, which once fed ColabFold a wrong MSA.
 - `-c requirements/node-orchestration.txt` installs the versions checked on rust. Plain
   `pip install .` gives the same set today, but several dependencies, numpy among them, are
   not pinned by the packages that need them.
@@ -39,7 +39,7 @@ The stages reach it through CageFlow. `pyproject.toml` does not declare it.
 | ColabFold | localcolabfold, with its own conda env (Python 3.10), run as a subprocess | `~/software/localcolabfold_install/localcolabfold` |
 | CageFlow, ProteinBuilder | git clones | `~/software/CageFlow`, `~/software/ProteinBuilder` |
 
-The `~/software` paths are the ones `e2e/1_sync/adapted/src/main.py` builds.
+The `~/software` paths are the ones `pipeline/src/main.py` builds.
 
 - **PyRosetta is not a dependency of this project.** RosettaCommons licenses it: free for
   academic and non-profit institutions, for a fee for commercial users. Whoever builds a

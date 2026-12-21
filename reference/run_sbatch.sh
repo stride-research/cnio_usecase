@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-REF_DIR="$HOME/software/cnio_usecase/e2e/1_sync/original"
+REF_DIR="$HOME/software/cnio_usecase/reference"
 CONFIG="$REF_DIR/config.json"
 
 # Self-contained venv: no `module load`, so PYTHONPATH is never set. See

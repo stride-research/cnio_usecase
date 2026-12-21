@@ -1,9 +1,9 @@
 {
   "name": "pilot-overhead",
   "configurations": {
-    "S": "e2e/1_sync/adapted/scripts/run_sbatch.sh"
+    "S": "pipeline/scripts/run_sbatch.sh"
   },
-  "params": "e2e/1_sync/adapted/config/config.json",
+  "params": "pipeline/config/config.json",
   "repetitions": 5,
   "observe": [
     true,

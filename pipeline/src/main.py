@@ -79,13 +79,14 @@ from aeh.observe.state.rebuild import rebuild_tasks
 from aeh.observe.state.task import IllegalTransition, Task
 from aeh.observe.timing.clock import stamp
 
-# main.py lives at src/main.py, so .parent.parent is the track root (run_sbatch.sh's $FG_DIR).
+# main.py lives at pipeline/src/main.py: .parent.parent is pipeline/ (run_sbatch.sh's $FG_DIR), and
+# its parent is the repository root, where .env lives.
 HERE = Path(__file__).resolve().parent.parent
 CONFIG_PATH = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "config" / "config.json"
 
 ENV_PATH = (Path(os.environ["FLOWGENTIC_ENV_FILE"])
             if os.environ.get("FLOWGENTIC_ENV_FILE")
-            else HERE.parent.parent.parent / ".env")
+            else HERE.parent / ".env")
 load_dotenv(ENV_PATH)
 
 DEFAULT_PRESCORE_CHUNKS = 8
@@ -224,7 +225,7 @@ def write_effective_config(out_dir: Path, config: dict, science_keys: set[str]) 
 def resolve_observe(config: dict) -> bool:
     """Whether AEH observes this run; False only for the overhead pilot's off runs.
 
-    ``CAGEFLOW_OBSERVE`` (``1`` or ``0``), set by e2e/campaign.py in sbatch's environment, wins
+    ``CAGEFLOW_OBSERVE`` (``1`` or ``0``), set by campaigns/campaign.py in sbatch's environment, wins
     over ``config["observe"]`` and is written back into ``config``, so the run's config.used.json
     records what it actually did. Without either, a run observes.
 

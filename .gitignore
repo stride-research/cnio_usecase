@@ -30,7 +30,7 @@ htmlcov/
 # OS
 .DS_Store
 
-# Run artifacts (ad-hoc runs, not committed -- see e2e/1_sync/PARITY_REPORT.md for how
+# Run artifacts (ad-hoc runs, not committed -- see reference/PARITY_REPORT.md for how
 # to reproduce parity directly against the cluster instead of trusting a frozen copy).
 # Was briefly committed as a "frozen baseline" under this same path; that copy went
 # stale (held pre-PYTHONPATH-fix numbers) and nothing caught it, which is exactly the
@@ -40,8 +40,8 @@ runs/
 slurm_logs/
 reports/
 *.jsonl
-e2e/1_sync/original/results/
-e2e/1_sync/adapted/results/
+reference/results/
+pipeline/results/
 
 # Campaign output (campaign.json, generated configs, job logs) lives on the cluster, like results/;
 # only the specs are committed.

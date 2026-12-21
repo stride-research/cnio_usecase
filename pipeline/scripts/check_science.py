@@ -5,7 +5,7 @@ committed expected results (../expected/qualifying_sequences.json).
     check_science.py RESULTS_DIR             compare
     check_science.py --record RESULTS_DIR    write the expected file from a run you trust
 
-RESULTS_DIR is run_sbatch.sh's OUT_DIR: $CNIO_CI_OUT, or the track's results/.
+RESULTS_DIR is run_sbatch.sh's OUT_DIR: pipeline/results/<job>_r0, or a campaign's runs/<job>_r0.
 
 Exit codes. The first line on stdout starts with the same word:
   0  PASS   qualifying_sequences.csv is byte-identical to the expected one (md5).
@@ -19,17 +19,17 @@ Exit codes. The first line on stdout starts with the same word:
             expected results belong to, or the command line is wrong.
 
 A GitLab job that should let a WARN through, marked as a warning:
-    script: python3 e2e/1_sync/adapted/scripts/check_science.py "$OUT_DIR"
+    script: python3 pipeline/scripts/check_science.py "$OUT_DIR"
     allow_failure:
       exit_codes: 3
 
 Why the md5 comes first: every seed is pinned (fold_seed and rosetta_seed in the
 config, ProteinMPNN's hardcoded 37), and the table holds only design and Rosetta
 values, not fold metrics. It was byte-identical between Track A and Track B
-(e2e/1_sync/PARITY_REPORT.md). When the bytes differ, the per-dock comparison
+(reference/PARITY_REPORT.md). When the bytes differ, the per-dock comparison
 says what changed. Values are compared per dock as sorted lists, so row order
 does not matter: phase 2's concurrency will make history order
-nondeterministic (adapted/REPORT.md). Each expected number counts at the
+nondeterministic (pipeline/README.md). Each expected number counts at the
 precision it is written with: "0.6502" accepts 0.65015 to 0.65025.
 
 Stdlib only, so any python3 >= 3.9 runs it; no venv needed.

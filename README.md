@@ -1,32 +1,25 @@
 # cnio_usecase
 
-CNIO's CageFlow pipeline, wrapped to run on HPC infrastructure via
-[flowgentic](https://github.com/stride-research/flowgentic). This repo holds the
-domain-specific glue, stage implementations, and configs; `flowgentic` holds the
-reusable execution/metrics/orchestration layer.
+CNIO's CageFlow pipeline, run on the IE cluster through AsyncFlow, RHAPSODY and Dragon, and
+observed by AEH (`stride-research/adaptive-execution-harness`). This repo holds the stage
+implementations, the wiring and configs; AEH holds the reusable execution and observation layer.
 
-## CI
+## Layout
 
-CI runs the pipeline end to end as a GPU job on the cluster, through a
-self-hosted runner. Because that job runs under a maintainer's cluster account,
-CI only runs code that someone with write access has put in this repository.
+    pipeline/     the pipeline, every configuration (S, A, later H): src/ (main.py, pipeline.py,
+                  stages/, utils/), config/, scripts/ (run_sbatch.sh, check_science.py), tests/
+    campaigns/    campaign.py, specs/, tests/; each campaign's runs and comparison land here
+    reference/    Laura's unmodified runner, kept for parity until the next CageFlow baseline
+    scripts/      installers and sync.sh
 
-- A pull request from a branch of this repository runs CI on every push. A new
-  push cancels the run in progress and its cluster job.
-- A pull request from a fork never runs on the cluster. The job is skipped, and
-  maintainers do not approve workflow runs for fork pull requests.
-- A maintainer can run CI on any branch, tag, or commit of this repository from
-  the Actions tab: open "CageFlow CI", choose "Run workflow", and enter the ref.
-  The same works from the command line with
-  `gh workflow run ci.yml -f ref=<branch>`.
-- To test a fork pull request, a maintainer reviews it, pushes the reviewed
-  commits to a branch in this repository, and runs CI on that branch.
+Submit one run from `pipeline/` (`sbatch scripts/run_sbatch.sh config/config.debug.json`); several
+runs through `campaigns/campaign.py` (below).
 
 Contribution guide — TODO, coming soon.
 
 ## Config conventions
 
-These hold for `e2e/*/config/config.json` and are relied on by the code, not just habit:
+These hold for `pipeline/config/*.json` and are relied on by the code, not just habit:
 
 - **Two sections: `science` and `run`.** `science` is what the pipeline computes (the input case,
   sizes, cutoffs, models, seeds): changing one changes the results, and `check_science.py` hashes
@@ -78,14 +71,14 @@ is no longer written, and the old `metrics/` collector (which read it) is delete
 
 ## Campaigns: the same run, several times
 
-`e2e/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at
+`campaigns/campaign.py` submits one parameter file (`params`) several times, one Slurm job per run, at
 most `max_parallel` at once (each job is named `<name>-<lane>` with `--dependency=singleton`).
 Specs live in `campaigns/specs/` (committed); everything a campaign makes lives in
 `campaigns/<name>-<6 hex>/` (gitignored, a fresh name each time): `campaign.json`, `logs/`,
 `runs/<job>_r0/` and `comparison.html`.
 
     PY=~/.venvs/cnio_usecase_v3/bin/python
-    $PY e2e/campaign.py campaigns/specs/pilot-overhead.json
+    $PY campaigns/campaign.py campaigns/specs/pilot-overhead.json
 
 It posts a purple campaign embed to Discord when it submits, and queues one small CPU job (`-p
 cpu`, `--dependency=afterany` on every run) that writes the comparison

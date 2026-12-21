@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Track B launch script. Sibling of ../original/run_sbatch.sh (Track A) -- same
-# partition, same config content, so the two runs are the actual comparison.
-# This is the handle-based restructure (see REPORT.md): the old PipelineState/
-# fg.task-import version that used to live at this path is gone, replaced
-# wholesale after parity was re-confirmed against it (job 24307/24309).
+# One CNIO pipeline run on fortran. Submit from pipeline/: sbatch scripts/run_sbatch.sh <config>.
+# Several runs go through campaigns/campaign.py, which calls this script once per run.
 #SBATCH -A stride
 #SBATCH -p stride-priority
 #SBATCH --qos=stride-priority-qos
@@ -18,7 +15,7 @@
 #SBATCH --ntasks-per-node=8
 #SBATCH -c 8
 #SBATCH -t 00:30:00
-#SBATCH -J cf_adapted
+#SBATCH -J cageflow
 # Relative, not absolute: SBATCH directives aren't shell-expanded, so $HOME/~ don't
 # resolve here. Relies on sbatch being submitted from this directory (cwd).
 #SBATCH -o sbatch.out
@@ -26,16 +23,13 @@
 
 set -euo pipefail
 
-# Computed from cwd, not a hardcoded $HOME path: sbatch is always submitted from
-# this directory (-o/-e below are relative to cwd at submission time, not shell-
-# expanded), so this resolves correctly whether that cwd is Javier's permanent
-# deployment clone (~/software/cnio_usecase/...) or a throwaway CI scratch clone
-# (scripts/ci_run.sh's mktemp checkout) -- same script, no path rewriting needed.
+# Computed from cwd, not a hardcoded $HOME path: sbatch is always submitted from pipeline/
+# (-o/-e above are relative to cwd at submission time, not shell-expanded).
 FG_DIR="$(pwd)"
 CONFIG="${1:-$FG_DIR/config/config.json}"
 
 # Install locations. The defaults are Javier's deployment, which every run uses
-# today, CI-triggered or his own. A shared read-only install can be passed in
+# today. A shared read-only install can be passed in
 # instead through CNIO_VENV and CNIO_SOFTWARE_DIR. main.py builds the CageFlow,
 # ProteinBuilder, ProteinMPNN and localcolabfold paths from CNIO_SOFTWARE_DIR,
 # so it and env_snapshot.txt (below) always look at the same checkouts.
@@ -47,11 +41,11 @@ export CNIO_SOFTWARE_DIR="$SOFTWARE_DIR"
 
 # One directory per job, so two runs can never overwrite each other's results or metrics.
 # The restart count is part of the id so a requeued attempt (should one ever happen) never
-# reuses its predecessor's directory. CI may still choose the directory via CNIO_CI_OUT.
+# reuses its predecessor's directory.
 RUN_ID="${SLURM_JOB_ID:-local}_r${SLURM_RESTART_COUNT:-0}"
 export CAGEFLOW_RUN_ID="$RUN_ID"
 # A campaign sets CAGEFLOW_RESULTS_ROOT to campaigns/<name>/runs, so its runs nest inside it.
-OUT_DIR="${CNIO_CI_OUT:-${CAGEFLOW_RESULTS_ROOT:-$FG_DIR/results}/$RUN_ID}"
+OUT_DIR="${CAGEFLOW_RESULTS_ROOT:-$FG_DIR/results}/$RUN_ID"
 
 # Compute nodes (verified on fortran, 2026-11-28) have no /usr/bin/git, so env_snapshot.txt
 # recorded every checkout as `not-a-git-checkout`. EESSI is mounted there, though: use its git.
@@ -74,18 +68,7 @@ export PYTHONUNBUFFERED=1
 # .env lives at the repo root -- pointed at explicitly rather than guessed, since this
 # file is gitignored and never deployed by a plain git clone on its own. Missing file =
 # no-op (Discord notifs just stay off).
-#
-# A CI run (CNIO_CI_OUT set) posts to Discord only through a file the caller names
-# in CNIO_CI_ENV_FILE. It reads no other .env (the deployment's holds the webhook),
-# and it drops a DISCORD_WEBHOOK_URL inherited from the submitting shell, which
-# flowgentic would otherwise use. /dev/null rather than empty, because main.py
-# falls back to the checkout's own .env when FLOWGENTIC_ENV_FILE is empty.
-if [ -n "${CNIO_CI_OUT:-}" ]; then
-    export FLOWGENTIC_ENV_FILE="${CNIO_CI_ENV_FILE:-/dev/null}"
-    unset DISCORD_WEBHOOK_URL
-else
-    export FLOWGENTIC_ENV_FILE="$HOME/software/cnio_usecase/.env"
-fi
+export FLOWGENTIC_ENV_FILE="$HOME/software/cnio_usecase/.env"
 
 # Dragon children must `import aeh` to deserialize their tasks (cloudpickle ships by
 # reference), so it has to be on site-packages, not just sitting next to this script.
@@ -215,9 +198,9 @@ cost_profile() {
     python3 -m aeh.observe.measures.run.cost "$OUT_DIR" || true
 }
 # The run's report (AEH): report.html and report.json, with its validation verdict, then posted
-# to Discord. The webhook comes from the same .env main.py reads (FLOWGENTIC_ENV_FILE; /dev/null
-# in CI, so CI posts nothing unless its caller names a file). Never fails the job.
-LOGOS="$FG_DIR/../../../assets"  # the organizations' logos, top right of every report
+# to Discord. The webhook comes from the same .env main.py reads (FLOWGENTIC_ENV_FILE). Never
+# fails the job.
+LOGOS="$FG_DIR/../assets"  # the organizations' logos, top right of every report
 run_report() {
     python3 -m aeh.observe.reports.individual "$OUT_DIR" --discord --env-file "$FLOWGENTIC_ENV_FILE" \
         --logo "$LOGOS/ie_university.png" --logo "$LOGOS/cnio-stop-cancer.png" || true
@@ -225,7 +208,7 @@ run_report() {
 # False only in the overhead pilot's observation-off runs (config "observe": false): they write no
 # events, so there is nothing for the cost profile or the report to read.
 observing() {
-    case "${CAGEFLOW_OBSERVE:-}" in 0) return 1 ;; 1) return 0 ;; esac  # set by e2e/campaign.py
+    case "${CAGEFLOW_OBSERVE:-}" in 0) return 1 ;; 1) return 0 ;; esac  # set by campaigns/campaign.py
     python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); sys.exit(0 if c.get("run", c).get("observe", True) else 1)' \
         "$OUT_DIR/config.used.json" 2>/dev/null
 }
