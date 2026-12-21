@@ -26,7 +26,8 @@ SPEC = Path(__file__).resolve().parents[2] / "campaigns" / "specs" / "pilot-over
 def test_the_pilot_alternates_on_and_off() -> None:
     runs = campaign.plan(campaign.load_spec(SPEC))
     assert len(runs) == 10
-    assert [r["observe"] for r in runs[:4]] == [True, False, True, False]
+    # ABBA: the order within a pair alternates, so a drift over the night cancels out.
+    assert [r["observe"] for r in runs[:6]] == [True, False, False, True, True, False]
     assert [r["rep"] for r in runs[:4]] == [1, 1, 2, 2]
 
 

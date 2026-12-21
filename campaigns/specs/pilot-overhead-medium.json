@@ -4,11 +4,11 @@
     "S": "pipeline/scripts/run_sbatch.sh"
   },
   "params": "pipeline/config/config.medium.json",
-  "repetitions": 10,
+  "repetitions": 12,
   "observe": [
     true,
     false
   ],
   "max_parallel": 1,
-  "time_limit": "01:00:00"
+  "time_limit": "01:30:00"
 }

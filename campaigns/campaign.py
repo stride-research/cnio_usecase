@@ -93,7 +93,10 @@ def plan(spec: dict) -> list[dict]:
     """Every run of the campaign, in submission order.
 
     Runs that will be compared (the configurations and observe values of one repetition) are
-    adjacent, so they run close together in time.
+    adjacent, so they run close together in time. Their order alternates from one repetition to
+    the next (rep 1 on then off, rep 2 off then on, ...), so a drift over the campaign (caches
+    warming, node load, the MSA server slowing) cancels out instead of biasing every pair the same
+    way (an ABBA design).
 
     Args:
         spec: A spec from ``load_spec``.
@@ -104,7 +107,8 @@ def plan(spec: dict) -> list[dict]:
     runs = []
     param_files = [spec["params"]]  # one input case today; a list here later
     for rep, params in itertools.product(range(1, spec["repetitions"] + 1), param_files):
-        for letter, observe in itertools.product(spec["configurations"], spec["observe"]):
+        observe_order = spec["observe"] if rep % 2 else list(reversed(spec["observe"]))
+        for letter, observe in itertools.product(spec["configurations"], observe_order):
             runs.append(
                 {
                     "configuration": letter,
