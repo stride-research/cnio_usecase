@@ -10,7 +10,7 @@
 #
 # Regenerate after changing pyproject.toml, from a fresh venv:
 #   pip install . && pip freeze --all --exclude pip --exclude cnio_usecase
-aeh @ git+ssh://git@github.com/stride-research/adaptive-execution-harness.git@597e62d5081fe697d7a6ec0c7cb92097162cb6c3
+aeh @ git+https://github.com/stride-research/adaptive-execution-harness.git@597e62d5081fe697d7a6ec0c7cb92097162cb6c3
 annotated-types==0.8.0
 bcrypt==5.1.0
 blinker==1.9.0
