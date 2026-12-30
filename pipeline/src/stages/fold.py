@@ -146,7 +146,9 @@ async def fold(handle, docked_oligomers, geometries, designed_oligomers):
             # waiting for a slot waits before task_predict is called, so the Handle creates
             # its task only once it has a slot: that wait shows as the gap between its
             # fetch_msa finishing and its fold_oligomer being created, not as queueing.
-            predict_slots = asyncio.Semaphore(config.get("fold_concurrency", 2))
+            # From the Handle, not built here: A calls this stage once per dock, so a local
+            # semaphore would be one per dock and N docks would run N * fold_concurrency.
+            predict_slots = handle.gate("fold_predict", config.get("fold_concurrency", 2))
 
             async def fold_one(dock_index: int, list_index: int, pre: dict):
                 a3m_path = await task_msa(dock_index, list_index, pre)

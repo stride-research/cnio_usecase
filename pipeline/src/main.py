@@ -293,6 +293,9 @@ def write_run_manifest(out_dir: Path, config: dict, configuration: str) -> None:
             request={k: os.environ[v] for k, v in _SLURM_REQUEST.items() if v in os.environ},
             backend=Backend(name="DragonExecutionBackend"),
             cache=CacheState(cache="unknown", warmup=False),  # open question #27
+            # Free text from the config's run section, for whatever a run needs to say about
+            # itself that no field covers. Never read by code.
+            policy={"notes": config.get("notes", "")},
         )
     except (FileNotFoundError, ValueError) as err:
         raise SystemExit(f"cannot write the run manifest: {err}. Start through run_sbatch.sh")
