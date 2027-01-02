@@ -1,34 +1,33 @@
-"""THE WIRING. Sibling of main.py, not a stage itself -- the seam between Laura's science
+"""THE WIRING. Sibling of main.py, not a stage itself: the seam between Laura's science
 (stages/) and Javier's orchestration (main.py).
 
-The pipeline itself is the table in plan.py, which AEH's executor runs. What is left here is
-what the table cannot say, all of it specific to this use case: ``dock`` runs first and alone,
-because the run's dock files are written from its result and every later stage reads them as
-paths; the files are opened around everything else and removed when the block exits, on success,
-crash, or nothing selected. Plus the Discord pings and the early exit when nothing is selected.
+Each stage waits for the futures passed to it as positional arguments. S awaits every stage over
+every selected dock, in order. A gives each selected dock its own chain, not awaited between
+calls, so one dock's rosetta runs beside its fold and beside the other docks' designs.
 
-ADD / REMOVE / REORDER A STAGE: all three are edits to plan.py, not to this file, and nothing in
-stages/ changes for any of them. Laura is free to edit plan.py for exactly those reasons; Javier
-reviews the PR, since the table is also where the Coordinator's decisions will land.
-
-Two things make the per-dock calls of configuration A safe, and both are easy to undo by
-accident: fold's prediction cap comes from ``handle.gate``, not a semaphore built in the stage
-body, which would be one per dock; and score_designs takes a ``scope``, because ``handle.once``
-would claim one task id per run and the second dock would abort the run.
+Two things make A's per-dock calls safe: fold's prediction cap comes from ``handle.gate``, so it
+is one cap for the run, not one per dock; and score_designs takes a ``scope``, because
+``handle.once`` would claim one task id per run and the second dock would abort the run.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 from aeh.observe.notify import discord
-from aeh.plan import StageSpec, execute
 
-from plan import TABLES
+from stages.design import design
 from stages.dock import dock
+from stages.export import export
+from stages.fold import fold
+from stages.geometry import geometry
+from stages.rosetta import rosetta
+from stages.score_designs import score_designs
+from stages.select import select
 from utils.dock_files import dock_files_for_run
 
-CONFIGURATIONS = tuple(TABLES)
+CONFIGURATIONS = ("S", "A")
 
 
 async def cageflow(handle, configuration: str = "S") -> None:
@@ -37,10 +36,6 @@ async def cageflow(handle, configuration: str = "S") -> None:
     Args:
         handle: The run's Handle.
         configuration: ``S`` or ``A`` (see the module docstring).
-
-    Returns nothing: main.py builds its post-run summary from the output files (history.jsonl,
-    compute_stats.json), not from a return value here -- see main.py's module docstring for why
-    a typed "run result" was tried and dropped.
     """
     t0 = time.monotonic()
 
@@ -49,28 +44,45 @@ async def cageflow(handle, configuration: str = "S") -> None:
         m, s = divmod(int(time.monotonic() - t0), 60)
         return f"{m:02d}:{s:02d}"
 
-    def announce(stage: StageSpec, scope: str) -> None:
-        """Ping Discord as the executor launches a stage.
-
-        Args:
-            stage: The stage being launched.
-            scope: ``all``, or the dock it is launched for.
-        """
-        where = "" if scope == "all" else f" for {scope}"
-        discord.notify(f"▶️ {stage.name}{where} — starting (t+`{elapsed()}`)")
-
     discord.notify(f"▶️ dock — starting (t+`{elapsed()}`)")
     docked = await handle.run(dock)
 
     with dock_files_for_run(docked, handle.out_dir) as dock_files:
-        context = await execute(
-            handle,
-            TABLES[configuration],
-            {"docked_oligomers": docked, "dock_files": dock_files},
-            items_from="selected_indices",
-            item_scope=lambda i: f"dock{i}",
-            notify=announce,
-        )
+        discord.notify(f"▶️ geometry — starting (t+`{elapsed()}`)")
+        geometries = await handle.run(geometry, docked, dock_files)
 
-        if not context["selected_indices"]:
+        discord.notify(f"▶️ select — starting (t+`{elapsed()}`)")
+        selected = await handle.run(select, dock_files, geometries)
+        if not selected:
             print("Nothing selected -- nothing downstream to run.")
+            return
+
+        if configuration == "S":
+            discord.notify(f"▶️ design — starting (t+`{elapsed()}`)")
+            designed = await handle.run(design, docked, dock_files, geometries, selected)
+            discord.notify(f"▶️ score_designs — starting (t+`{elapsed()}`)")
+            scored = await handle.run(score_designs, dock_files, geometries, designed)
+            discord.notify(f"▶️ rosetta — starting (t+`{elapsed()}`)")
+            scores = await handle.run(rosetta, docked, dock_files, geometries, designed, scored)
+            discord.notify(f"▶️ fold — starting (t+`{elapsed()}`)")
+            await handle.run(fold, docked, geometries, designed)
+        else:
+
+            async def chain(i: int) -> tuple[dict, dict, dict]:
+                scope = f"dock{i}"
+                discord.notify(f"▶️ design → fold for {scope} — starting (t+`{elapsed()}`)")
+                designed = handle.run(design, docked, dock_files, geometries, [i], scope=scope)
+                scored = handle.run(
+                    score_designs, dock_files, geometries, designed, scope, scope=scope)
+                scores = handle.run(
+                    rosetta, docked, dock_files, geometries, designed, scored, scope=scope)
+                folded = handle.run(fold, docked, geometries, designed, scope=scope)
+                return await designed, await scores, await folded
+
+            designed, scores = {}, {}
+            for dock_designs, dock_scores, _ in await asyncio.gather(*map(chain, selected)):
+                designed.update(dock_designs)
+                scores.update(dock_scores)
+
+        discord.notify(f"▶️ export — starting (t+`{elapsed()}`)")
+        await handle.run(export, dock_files, designed, scores)

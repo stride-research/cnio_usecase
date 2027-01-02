@@ -16,7 +16,7 @@ async def score_designs(handle, dock_files, geometries, designed_oligomers, scop
         designed_oligomers: Designs by dock index; one key when called per dock.
         scope: ``all`` when one call covers the run, ``dock<i>`` when A calls this per dock.
             It names the task, which has to be unique in a run, so ``handle.once`` cannot be
-            used here. The executor supplies it.
+            used here. pipeline.py supplies it.
     """
     config, out_dir = handle.config, handle.out_dir
 
