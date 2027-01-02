@@ -1,0 +1,45 @@
+{
+  "_README": "Debug only, three docks: config.debug.json widened just enough that configuration A has more than one dock to pipeline (3 docks, 2 designs each, 2 folds each). Not for measurements or parity: the science differs.",
+  "_SECTIONS": "science: what the pipeline computes (input case, sizes, cutoffs, models, seeds); changing one changes the results, and the science check hashes exactly this section. run: how it executes (observation, Batch pool size, prescore fan-out, time limits); changing one must not change the results. mpnn_force_cpu and mpnn_threads stay in science until a run shows they do not change ProteinMPNN's samples.",
+  "science": {
+    "symmetry": "T",
+    "dock_ranges": {
+      "radius_step": 0.5,
+      "spin_step": 1.0
+    },
+    "max_materialized": 8,
+    "n_docks": 3,
+    "flip": false,
+    "select_by": "cbeta",
+    "clash_dist": 3.0,
+    "contact_dist": 12.0,
+    "min_contacts": 3,
+    "num_seq_per_target": 2,
+    "mpnn_force_cpu": true,
+    "mpnn_threads": 6,
+    "postredesign_selection_method": "top_n",
+    "postredesign_selection_top_n": 2,
+    "rosetta_score_cutoff": 2.0,
+    "rosetta_chi_min": true,
+    "rosetta_seed": 20260831,
+    "thread_mode": "replace",
+    "fold_oligomers": true,
+    "fold_unit": "oligomer",
+    "restore_native_gaps": false,
+    "fold_msa_mode": "mmseqs2_uniref_env",
+    "fold_model_type": "alphafold2_multimer_v3",
+    "fold_num_models": 1,
+    "fold_num_recycle": 1,
+    "fold_seed": 20260831
+  },
+  "run": {
+    "prescore_chunks": 8,
+    "batch_workers": 8,
+    "observe": true,
+    "fold_concurrency": 2,
+    "fold_timeout_s": 3600,
+    "telemetry_poll_s": 5.0,
+    "memory_poll_s": 1.0,
+    "notes": "debug2: 3 docks x 2 folds, A at dock level"
+  }
+}
